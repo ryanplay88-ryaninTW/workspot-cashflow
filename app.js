@@ -707,15 +707,15 @@ function renderHeroTrend(R) {
   const opOutS = R.costS.map((v, i) => v + R.expS[i]);
 
   const seriesList = isGlass ? [
-    { key: 'in', label: `${pfx}營業總收入`, color: '#16a34a', fill: 'rgba(22, 163, 74, 0.20)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
-    { key: 'out', label: `${pfx}營業總支出`, color: '#e11d48', fill: 'rgba(225, 29, 72, 0.16)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
-    { key: 'net', label: `${pfx}營業淨收`, color: '#1d1d1f', fill: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
-    { key: 'cash', label: '存款餘額（期末）', color: '#0071e3', fill: null, data: R.close },
+    { key: 'in', label: `${pfx}營業總收入`, color: '#007aff', g0: 'rgba(0, 122, 255, 0.20)', g1: 'rgba(0, 122, 255, 0.00)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#ff6b6b', g0: 'rgba(255, 107, 107, 0.16)', g1: 'rgba(255, 107, 107, 0.00)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'net', label: `${pfx}營業淨收`, color: '#10b981', g0: null, g1: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
+    { key: 'cash', label: '存款餘額（期末）', color: '#5856d6', g0: null, g1: null, data: R.close },
   ] : [
-    { key: 'in', label: `${pfx}營業總收入`, color: '#34d399', fill: 'rgba(52, 211, 153, 0.36)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
-    { key: 'out', label: `${pfx}營業總支出`, color: '#fb7185', fill: 'rgba(251, 113, 133, 0.38)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
-    { key: 'net', label: `${pfx}營業淨收`, color: '#ffffff', fill: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
-    { key: 'cash', label: '存款餘額（期末）', color: '#7dd3fc', fill: null, data: R.close },
+    { key: 'in', label: `${pfx}營業總收入`, color: '#4ade80', g0: 'rgba(74, 222, 128, 0.30)', g1: 'rgba(74, 222, 128, 0.00)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#fda4af', g0: 'rgba(253, 164, 175, 0.24)', g1: 'rgba(253, 164, 175, 0.00)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'net', label: `${pfx}營業淨收`, color: '#ffffff', g0: null, g1: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
+    { key: 'cash', label: '存款餘額（期末）', color: '#67e8f9', g0: null, g1: null, data: R.close },
   ];
 
   legEl.innerHTML = seriesList.map(s => `
@@ -738,17 +738,26 @@ function renderHeroTrend(R) {
   const y0 = Math.min(H - B, Math.max(T, y(0)));
   const every = R.H > 18 ? 3 : R.H > 12 ? 2 : 1;
 
-  const gridZero = isGlass ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.34)';
-  const gridLine = isGlass ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.13)';
-  const guideStroke = isGlass ? 'rgba(0,113,227,0.45)' : 'rgba(255,255,255,0.55)';
-  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? gridZero : gridLine}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
+  const gridZero = isGlass ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.30)';
+  const gridLine = isGlass ? 'rgba(0,0,0,0.055)' : 'rgba(255,255,255,0.12)';
+  const guideStroke = isGlass ? 'rgba(0,122,255,0.40)' : 'rgba(255,255,255,0.55)';
+  const dotFill = isGlass ? '#ffffff' : 'rgba(20, 22, 32, 0.85)';
+
+  const defs = activeSeries.filter(s => s.g0).map(s => `
+    <linearGradient id="hg_${s.key}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${s.g0}"/>
+      <stop offset="100%" stop-color="${s.g1}"/>
+    </linearGradient>`).join('');
+
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? gridZero : gridLine}" stroke-dasharray="${t === 0 ? '' : '3 3'}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
   const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${Number(m.ym.slice(5))}月</text>`)).join('');
 
   const areasAndLines = activeSeries.map(s => {
     const pts = s.data.map((v, i) => `${x(i)},${y(v)}`).join(' ');
-    const area = s.fill ? `<polygon points="${x(0)},${y0} ${pts} ${x(R.H - 1)},${y0}" fill="${s.fill}"/>` : '';
-    const line = `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.key === 'net' ? 2.4 : 2}" stroke-linecap="round" stroke-linejoin="round"/>`;
-    const dots = s.data.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.2" fill="${s.color}" data-hdot="${i}"/>`).join('');
+    const area = s.g0 ? `<polygon points="${x(0)},${y0} ${pts} ${x(R.H - 1)},${y0}" fill="url(#hg_${s.key})"/>` : '';
+    const dash = s.key === 'cash' ? ' stroke-dasharray="5 4"' : '';
+    const line = `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.key === 'net' ? 2.6 : 2.1}" stroke-linecap="round" stroke-linejoin="round"${dash}/>`;
+    const dots = s.data.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.4" fill="${dotFill}" stroke="${s.color}" stroke-width="2" data-hdot="${i}"/>`).join('');
     return area + line + dots;
   }).join('');
 
@@ -757,6 +766,7 @@ function renderHeroTrend(R) {
 
   wrap.innerHTML = `
     <svg class="hero-area-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="營收趨勢圖">
+      <defs>${defs}</defs>
       ${grid}${xLabels}${areasAndLines}
       <line id="heroGuide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="${guideStroke}" stroke-dasharray="3 3" visibility="hidden"/>
       ${hits}
