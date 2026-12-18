@@ -833,13 +833,13 @@ function barChart(R) {
     const cx = x0 + bw / 2;
     const hIn = Math.max(0, y(0) - y(R.inS[i]));
     const hOut = Math.max(0, y(0) - y(R.outS[i]));
-    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#0071e3" rx="4"><title>${m.label} 應收 ${fmt(R.inS[i])}</title></rect>
-            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#ff453a" rx="4"><title>${m.label} 應付 ${fmt(R.outS[i])}</title></rect>`;
+    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#38bdf8" rx="4"><title>${m.label} 應收 ${fmt(R.inS[i])}</title></rect>
+            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#f0c451" rx="4"><title>${m.label} 應付 ${fmt(R.outS[i])}</title></rect>`;
   }).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每月應收與應付長條圖">
     ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}${bars}
-    <circle cx="${W - 140}" cy="10" r="4.5" fill="#0071e3"/><text x="${W - 130}" y="14">應收</text>
-    <circle cx="${W - 82}" cy="10" r="4.5" fill="#ff453a"/><text x="${W - 72}" y="14">應付</text>
+    <circle cx="${W - 140}" cy="10" r="4.5" fill="#38bdf8"/><text x="${W - 130}" y="14">應收</text>
+    <circle cx="${W - 82}" cy="10" r="4.5" fill="#f0c451"/><text x="${W - 72}" y="14">應付</text>
   </svg>`;
 }
 
@@ -854,17 +854,18 @@ function lineChart(R) {
   const pts = R.close.map((v, i) => `${x(i)},${y(v)}`).join(' ');
   const yZero = Math.min(H - B, Math.max(T, y(0)));
   const area = `${x(0)},${yZero} ${pts} ${x(R.H - 1)},${yZero}`;
-  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${v < 0 ? '#ff3b30' : '#34c759'}" stroke-width="2.5"><title>${R.ms[i].label} 期末現金 ${fmt(v)}</title></circle>`).join('');
+  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${v < 0 ? '#e11d48' : '#10b981'}" stroke-width="2.4"><title>${R.ms[i].label} 期末現金 ${fmt(v)}</title></circle>`).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="現金餘額走勢">
-    <defs><linearGradient id="cashGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#34c759" stop-opacity="0.22"/><stop offset="100%" stop-color="#34c759" stop-opacity="0.01"/></linearGradient></defs>
+    <defs><linearGradient id="cashGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.01"/></linearGradient></defs>
     ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}
     <polygon points="${area}" fill="url(#cashGrad)"/>
-    <polyline points="${pts}" fill="none" stroke="#34c759" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}
+    <polyline points="${pts}" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}
   </svg>`;
 }
 
-/* ---------------- 甜甜圈圖 & Tab 2：圖表分析 ---------------- */
-const PALETTE = ['#6a85a0', '#cfa34c', '#a28395', '#7f9281', '#8b9eb7', '#c59b84', '#958da8', '#7ba39b', '#b88f96', '#b3a384', '#6d8297', '#9eb09f'];
+/* ---------------- 甜甜圈圖 & Tab 2：圖表分析（北歐輕莫蘭迪色系） ---------------- */
+const PALETTE = ['#5bc0eb', '#f0c451', '#d9a7b0', '#9bb8a3', '#8ecae6', '#e6c79c', '#c3b8dc', '#a3d2ca', '#94b8d7', '#e8b4bc', '#b7d3b0', '#b8c5e2'];
+const REV_PALETTE = ['#38bdf8', '#7dd3fc', '#8bbbd9', '#9ed5c5', '#b8c5e2', '#a5d8dd', '#94b8d7', '#c3b8dc'];
 
 function donutChart(items, centerLabel, centerVal) {
   const valid = items.filter(x => x.value > 0);
@@ -945,13 +946,13 @@ function closeExpenseDrill() {
 function renderCharts(R) {
   const revSlices = state.revenues.map((r, idx) => {
     const line = R.lines.find(l => l.key === 'rev:' + r.id);
-    return { label: r.name, value: line ? line.total : 0, color: PALETTE[idx % PALETTE.length] };
+    return { label: r.name, value: line ? line.total : 0, color: REV_PALETTE[idx % REV_PALETTE.length] };
   });
 
   const outSlices = [
-    { label: '業務直接成本', value: R.totCost, color: '#cfa34c', drill: 'cost' },
-    { label: '公司固定費用', value: R.totExp, color: '#a28395', drill: 'exp' },
-    { label: '資本支出', value: R.totCap, color: '#7f9281', drill: 'cap' },
+    { label: '業務直接成本', value: R.totCost, color: '#f0c451', drill: 'cost' },
+    { label: '公司固定費用', value: R.totExp, color: '#d9a7b0', drill: 'exp' },
+    { label: '資本支出', value: R.totCap, color: '#9bb8a3', drill: 'cap' },
   ];
 
   // 各業務線毛利對比
@@ -975,12 +976,12 @@ function renderCharts(R) {
           <div class="biz-bars">
             <div class="biz-track">
               <span>收入</span>
-              <div class="biz-bar-bg"><div class="biz-bar-fill" style="width:${(b.rev / maxBiz) * 100}%;background:#0071e3"></div></div>
+              <div class="biz-bar-bg"><div class="biz-bar-fill" style="width:${(b.rev / maxBiz) * 100}%;background:#38bdf8"></div></div>
               <span class="biz-bar-val">${fmt(b.rev)}</span>
             </div>
             <div class="biz-track">
               <span>成本</span>
-              <div class="biz-bar-bg"><div class="biz-bar-fill" style="width:${(b.cost / maxBiz) * 100}%;background:#ff2d55"></div></div>
+              <div class="biz-bar-bg"><div class="biz-bar-fill" style="width:${(b.cost / maxBiz) * 100}%;background:#f0c451"></div></div>
               <span class="biz-bar-val">${fmt(b.cost)}</span>
             </div>
           </div>
@@ -1040,10 +1041,10 @@ function renderCash(R) {
   else verdict = `<div class="banner good">✓ 預估期間內現金充裕，最低水位為 <b>${fmt(minV)}</b>（${R.ms[R.close.indexOf(minV)].label}）。</div>`;
 
   const kindRows = [
-    ['收入（應收）', R.totIn, '#0071e3'],
-    ['支出成本', R.totCost, '#ff2d55'],
-    ['公司費用', R.totExp, '#5856d6'],
-    ['資本支出', R.totCap, '#8e8e93'],
+    ['收入（應收）', R.totIn, '#38bdf8'],
+    ['支出成本', R.totCost, '#f0c451'],
+    ['公司費用', R.totExp, '#d9a7b0'],
+    ['資本支出', R.totCap, '#9bb8a3'],
   ];
   const detail = R.lines.filter(l => l.total).sort((a, b) => b.total - a.total);
   const kindBadge = {
@@ -1058,11 +1059,11 @@ function renderCash(R) {
       <div class="card-apple">
         <h3>現有現金運用分配</h3>
         <p class="desc">將現有資金分為一次性資本投入、營運週轉金與可自由動用的安全緩衝。</p>
-        <div class="storage-bar">${seg(cap, '#8e8e93')}${seg(need, '#ff9500')}${seg(Math.max(0, remain), '#34c759')}</div>
+        <div class="storage-bar">${seg(cap, '#9bb8a3')}${seg(need, '#f0c451')}${seg(Math.max(0, remain), '#10b981')}</div>
         <table class="clean-list">
-          <tr><td><span class="dot" style="background:#8e8e93"></span>資本支出（設備、裝潢、籌備…）</td><td><b>${fmt(cap)}</b></td><td class="sub-txt">${pct(cap)}</td></tr>
-          <tr><td><span class="dot" style="background:#ff9500"></span>營運週轉金（累計最大營運缺口）</td><td><b>${fmt(need)}</b></td><td class="sub-txt">${pct(need)}</td></tr>
-          <tr><td><span class="dot" style="background:${remain >= 0 ? '#34c759' : '#ff3b30'}"></span>${remain >= 0 ? '剩餘可自由動用' : '資金不足（需補足）'}</td><td><b class="${remain < 0 ? 'neg' : 'pos'}">${fmt(remain)}</b></td><td class="sub-txt">${pct(remain)}</td></tr>
+          <tr><td><span class="dot" style="background:#9bb8a3"></span>資本支出（設備、裝潢、籌備…）</td><td><b>${fmt(cap)}</b></td><td class="sub-txt">${pct(cap)}</td></tr>
+          <tr><td><span class="dot" style="background:#f0c451"></span>營運週轉金（累計最大營運缺口）</td><td><b>${fmt(need)}</b></td><td class="sub-txt">${pct(need)}</td></tr>
+          <tr><td><span class="dot" style="background:${remain >= 0 ? '#10b981' : '#e11d48'}"></span>${remain >= 0 ? '剩餘可自由動用' : '資金不足（需補足）'}</td><td><b class="${remain < 0 ? 'neg' : 'pos'}">${fmt(remain)}</b></td><td class="sub-txt">${pct(remain)}</td></tr>
           <tr><td><b>現有現金總計</b></td><td><b>${isBlank(state.cash) ? '未填寫' : fmt(cash)}</b></td><td class="sub-txt">${cash > 0 ? '100%' : '—'}</td></tr>
         </table>
         ${verdict}
