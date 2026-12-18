@@ -379,11 +379,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     radial-gradient(circle at 32% 28%, #ffffff 0%, rgba(255, 255, 255, 0.85) 30%, rgba(212, 236, 252, 0.9) 75%, rgba(176, 214, 240, 0.95) 100%);
   border-color: rgba(120, 175, 215, 0.45);
 }
-.sw-sage { background: linear-gradient(135deg, #9eb09f 0%, #7a8d7c 100%); }
-.sw-mist { background: linear-gradient(135deg, #94a8bb 0%, #6d8297 100%); }
-.sw-oat { background: linear-gradient(135deg, #c7b9aa 0%, #a29384 100%); }
-.sw-rose { background: linear-gradient(135deg, #c59fa3 0%, #9f787d 100%); }
-.sw-lavender { background: linear-gradient(135deg, #a49cb5 0%, #7d7490 100%); }
+.sw-sage { background: linear-gradient(135deg, #e5eee6 0%, #c8d8ca 100%); }
+.sw-mist { background: linear-gradient(135deg, #e5eff7 0%, #c4d7e8 100%); }
+.sw-oat { background: linear-gradient(135deg, #f3ece2 0%, #dfd3c3 100%); }
+.sw-rose { background: linear-gradient(135deg, #f4e8ea 0%, #e1cdd1 100%); }
+.sw-lavender { background: linear-gradient(135deg, #eeebf5 0%, #d8d1e6 100%); }
 .hero-section-title {
   margin: 0;
   font-size: 17px;
@@ -418,16 +418,16 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   cursor: pointer;
 }
 
-/* ---------- Water-Drop Default + 5 Morandi Themes ---------- */
+/* ---------- Water-Drop Default + 5 Light MUJI / Nordic Morandi Themes ---------- */
 .hero-banner {
   position: relative;
-  color: #ffffff;
+  color: var(--ink);
   border-radius: 26px;
   padding: 26px 28px 24px;
   margin-bottom: 36px;
   backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
-  transition: background .28s ease, color .22s ease, border-color .22s ease, box-shadow .28s ease;
+  transition: background .28s ease, border-color .22s ease, box-shadow .28s ease;
 }
 
 /* Default: 水滴透明琉璃 — Crystal Water-Drop Glass */
@@ -437,7 +437,6 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     radial-gradient(circle at 88% 92%, rgba(194, 232, 252, 0.52), transparent 48%),
     radial-gradient(circle at 52% 100%, rgba(220, 242, 255, 0.38), transparent 52%),
     linear-gradient(155deg, rgba(248, 253, 255, 0.86) 0%, rgba(235, 246, 253, 0.72) 52%, rgba(226, 241, 251, 0.78) 100%);
-  color: var(--ink);
   border: 1.5px solid rgba(255, 255, 255, 0.95);
   box-shadow:
     0 20px 44px rgba(100, 148, 184, 0.14),
@@ -446,115 +445,119 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     inset 0 -3px 10px rgba(164, 206, 232, 0.24);
 }
 
-/* Morandi 1: 鼠尾草綠 — Morandi Sage */
+/* Light Morandi 1: MUJI 淺鼠尾草 — Light Nordic Sage */
 .hero-banner[data-theme="sage"] {
   background:
-    radial-gradient(circle at 14% 12%, rgba(235, 244, 235, 0.24), transparent 44%),
-    radial-gradient(circle at 88% 88%, rgba(190, 208, 192, 0.18), transparent 46%),
-    linear-gradient(135deg, rgba(142, 160, 143, 0.93) 0%, rgba(118, 136, 120, 0.95) 55%, rgba(98, 116, 100, 0.97) 100%);
-  border: 1px solid rgba(230, 240, 230, 0.36);
-  box-shadow: 0 20px 42px rgba(98, 116, 100, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.78), transparent 46%),
+    radial-gradient(circle at 88% 90%, rgba(206, 224, 209, 0.55), transparent 48%),
+    linear-gradient(145deg, #eef4ef 0%, #e4ede5 55%, #dae6dc 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 40px rgba(110, 138, 114, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.92);
 }
 
-/* Morandi 2: 霧霾藍 — Morandi Haze Blue */
+/* Light Morandi 2: 北歐冰川藍 — Light Nordic Mist */
 .hero-banner[data-theme="mist"] {
   background:
-    radial-gradient(circle at 14% 12%, rgba(225, 238, 250, 0.24), transparent 44%),
-    radial-gradient(circle at 88% 88%, rgba(176, 198, 218, 0.18), transparent 46%),
-    linear-gradient(135deg, rgba(128, 149, 168, 0.93) 0%, rgba(105, 126, 146, 0.95) 55%, rgba(86, 105, 125, 0.97) 100%);
-  border: 1px solid rgba(220, 234, 248, 0.36);
-  box-shadow: 0 20px 42px rgba(86, 105, 125, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.78), transparent 46%),
+    radial-gradient(circle at 88% 90%, rgba(200, 220, 238, 0.55), transparent 48%),
+    linear-gradient(145deg, #edf3f8 0%, #e2ebf4 55%, #d8e4ef 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 40px rgba(100, 130, 158, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.92);
 }
 
-/* Morandi 3: 燕麥奶 — Morandi Oat Milk */
+/* Light Morandi 3: MUJI 亞麻燕麥 — MUJI Linen Oat */
 .hero-banner[data-theme="oat"] {
   background:
-    radial-gradient(circle at 14% 12%, rgba(252, 246, 238, 0.28), transparent 44%),
-    radial-gradient(circle at 88% 88%, rgba(225, 212, 198, 0.20), transparent 46%),
-    linear-gradient(135deg, rgba(182, 168, 152, 0.93) 0%, rgba(156, 142, 127, 0.95) 55%, rgba(134, 120, 106, 0.97) 100%);
-  border: 1px solid rgba(248, 240, 230, 0.38);
-  box-shadow: 0 20px 42px rgba(134, 120, 106, 0.22), inset 0 1px 1px rgba(255, 252, 246, 0.42);
+    radial-gradient(circle at 12% 10%, rgba(255, 253, 250, 0.82), transparent 46%),
+    radial-gradient(circle at 88% 90%, rgba(232, 220, 204, 0.58), transparent 48%),
+    linear-gradient(145deg, #f7f3ec 0%, #f0e9df 55%, #e8dfd2 100%);
+  border: 1.5px solid rgba(255, 252, 246, 0.90);
+  box-shadow: 0 18px 40px rgba(154, 136, 114, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.92);
 }
 
-/* Morandi 4: 煙燻粉 — Morandi Dusty Rose */
+/* Light Morandi 4: 北歐藕粉霧 — Light Nordic Blush */
 .hero-banner[data-theme="rose"] {
   background:
-    radial-gradient(circle at 14% 12%, rgba(250, 234, 236, 0.24), transparent 44%),
-    radial-gradient(circle at 88% 88%, rgba(222, 194, 198, 0.18), transparent 46%),
-    linear-gradient(135deg, rgba(181, 144, 148, 0.93) 0%, rgba(156, 119, 124, 0.95) 55%, rgba(134, 99, 104, 0.97) 100%);
-  border: 1px solid rgba(246, 228, 230, 0.36);
-  box-shadow: 0 20px 42px rgba(134, 99, 104, 0.22), inset 0 1px 1px rgba(255, 245, 246, 0.38);
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.78), transparent 46%),
+    radial-gradient(circle at 88% 90%, rgba(235, 212, 216, 0.55), transparent 48%),
+    linear-gradient(145deg, #f8f0f2 0%, #f1e6e9 55%, #eadce0 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 40px rgba(156, 120, 128, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.92);
 }
 
-/* Morandi 5: 霧灰紫 — Morandi Muted Lavender */
+/* Light Morandi 5: 北歐淺芋灰 — Light Nordic Fog */
 .hero-banner[data-theme="lavender"] {
   background:
-    radial-gradient(circle at 14% 12%, rgba(238, 232, 248, 0.24), transparent 44%),
-    radial-gradient(circle at 88% 88%, rgba(202, 194, 218, 0.18), transparent 46%),
-    linear-gradient(135deg, rgba(146, 138, 164, 0.93) 0%, rgba(122, 114, 140, 0.95) 55%, rgba(102, 94, 120, 0.97) 100%);
-  border: 1px solid rgba(232, 226, 244, 0.36);
-  box-shadow: 0 20px 42px rgba(102, 94, 120, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.78), transparent 46%),
+    radial-gradient(circle at 88% 90%, rgba(218, 212, 234, 0.55), transparent 48%),
+    linear-gradient(145deg, #f3f1f8 0%, #eae6f3 55%, #e2dced 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 40px rgba(124, 116, 150, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.92);
 }
 
-/* Water-Drop Light-Mode Adaptive Overrides */
-.hero-banner[data-theme="dew"] .hero-date-ribbon {
-  background: rgba(255, 255, 255, 0.92);
-  color: #2c5270;
-  border-color: rgba(164, 206, 232, 0.5);
-  box-shadow: 0 4px 14px rgba(100, 148, 184, 0.15);
+/* Unified Light MUJI / Nordic Styling across all 6 airy themes */
+.hero-banner .hero-date-ribbon {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  color: #3b4c5e;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  letter-spacing: 0.01em;
+  z-index: 2;
 }
-.hero-banner[data-theme="dew"] .mode-toggle { background: rgba(100, 148, 184, 0.12); }
-.hero-banner[data-theme="dew"] .mode-btn { color: var(--ink-2); }
-.hero-banner[data-theme="dew"] .mode-btn.active { background: #ffffff; color: #1d4ed8; box-shadow: 0 2px 6px rgba(100, 148, 184, 0.16); }
-.hero-banner[data-theme="dew"] .leg-pill { color: var(--ink); background: rgba(255, 255, 255, 0.58); border: 1px solid rgba(255, 255, 255, 0.8); }
-.hero-banner[data-theme="dew"] .leg-pill:hover { background: rgba(255, 255, 255, 0.88); }
-.hero-banner[data-theme="dew"] svg.hero-area-svg text { fill: #5b6b7c; }
-.hero-banner[data-theme="dew"] .hcard {
-  background: rgba(255, 255, 255, 0.62);
+.hero-banner .mode-toggle { background: rgba(0, 0, 0, 0.06); }
+.hero-banner .mode-btn { color: var(--ink-2); }
+.hero-banner .mode-btn.active { background: #ffffff; color: #0284c7; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); }
+.hero-banner .leg-pill { color: var(--ink); background: rgba(255, 255, 255, 0.62); border: 1px solid rgba(255, 255, 255, 0.85); }
+.hero-banner .leg-pill:hover { background: rgba(255, 255, 255, 0.92); }
+.hero-banner svg.hero-area-svg text { fill: #5b6b7c; }
+.hero-banner .hcard {
+  background: rgba(255, 255, 255, 0.66);
   border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 4px 16px rgba(100, 148, 184, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.96);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04), inset 0 1px 1px rgba(255, 255, 255, 0.96);
 }
-.hero-banner[data-theme="dew"] .hcard:hover { background: rgba(255, 255, 255, 0.82); }
-.hero-banner[data-theme="dew"] .hcard-head { color: #3b4c5e; }
-.hero-banner[data-theme="dew"] .hcard-pct { background: rgba(37, 99, 235, 0.10); color: #2563eb; }
-.hero-banner[data-theme="dew"] .hcard-val { color: var(--ink); }
-.hero-banner[data-theme="dew"] .hcard-val small { color: #5b6b7c; }
-.hero-banner[data-theme="dew"] .hcard-val.neg-txt { color: var(--red); }
-.hero-banner[data-theme="dew"] .hcard-sub { color: #5b6b7c; }
-.hero-banner[data-theme="dew"] .hero-cash-strip {
-  background: rgba(255, 255, 255, 0.58);
+.hero-banner .hcard:hover { background: rgba(255, 255, 255, 0.86); }
+.hero-banner .hcard-head { color: #475569; }
+.hero-banner .hcard-pct { background: rgba(56, 189, 248, 0.16); color: #0284c7; }
+.hero-banner .hcard-val { color: var(--ink); }
+.hero-banner .hcard-val small { color: #64748b; }
+.hero-banner .hcard-val.neg-txt { color: var(--red); }
+.hero-banner .hcard-sub { color: #64748b; }
+.hero-banner .hero-cash-strip {
+  background: rgba(255, 255, 255, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92);
 }
-.hero-banner[data-theme="dew"] .hero-cash-left label,
-.hero-banner[data-theme="dew"] .hero-cash-in span,
-.hero-banner[data-theme="dew"] .hc-k,
-.hero-banner[data-theme="dew"] .hc-s { color: #5b6b7c; }
-.hero-banner[data-theme="dew"] .hc-v { color: var(--ink); }
-.hero-banner[data-theme="dew"] .hero-cash-in input {
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--ink);
-  border-color: rgba(100, 148, 184, 0.28);
-}
-.hero-banner[data-theme="dew"] .hero-cash-in input::placeholder { color: #b45309; }
-.hero-banner[data-theme="dew"] .hero-cash-in input:placeholder-shown {
-  background: rgba(255, 251, 235, 0.9);
-  border-color: rgba(217, 155, 0, 0.55);
-}
-.hero-banner[data-theme="dew"] .hero-tooltip {
+.hero-banner .hero-cash-left label,
+.hero-banner .hero-cash-in span,
+.hero-banner .hc-k,
+.hero-banner .hc-s { color: #64748b; }
+.hero-banner .hc-v { color: var(--ink); }
+.hero-banner .hero-cash-in input {
   background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
-  border-color: rgba(164, 206, 232, 0.45);
-  box-shadow: 0 10px 28px rgba(100, 148, 184, 0.18);
+  border-color: rgba(0, 0, 0, 0.14);
 }
-.hero-banner[data-theme="dew"] .hero-tooltip .tt-h { color: #2563eb; }
-.hero-banner[data-theme="dew"] .hero-tooltip .tt-r span { color: var(--ink-2); }
-
-.hero-banner[data-theme="sage"] .mode-btn.active { color: #526454; }
-.hero-banner[data-theme="mist"] .mode-btn.active { color: #4a5f74; }
-.hero-banner[data-theme="oat"] .mode-btn.active { color: #6e6052; }
-.hero-banner[data-theme="rose"] .mode-btn.active { color: #745055; }
-.hero-banner[data-theme="lavender"] .mode-btn.active { color: #58506b; }
+.hero-banner .hero-cash-in input::placeholder { color: #b45309; }
+.hero-banner .hero-cash-in input:placeholder-shown {
+  background: rgba(255, 251, 235, 0.92);
+  border-color: rgba(217, 155, 0, 0.55);
+}
+.hero-banner .hero-tooltip {
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--ink);
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.10);
+}
+.hero-banner .hero-tooltip .tt-h { color: #0284c7; }
+.hero-banner .hero-tooltip .tt-r span { color: var(--ink-2); }
 
 .hero-date-ribbon {
   position: absolute;
