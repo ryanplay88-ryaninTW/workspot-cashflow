@@ -85,7 +85,7 @@ let state = load();
 let activeTab = 'structure';
 let diagramZoom = 'fit'; // 'fit' | 0.85 | 1
 let heroMode = 'monthly'; // 'monthly' | 'cum'
-const heroSeriesOn = { in: true, out: true, net: true, cash: false };
+const heroSeriesOn = { in: true, out: true, net: true, cash: true };
 let lastResult = null;
 const openDrawers = new Set();
 
@@ -678,10 +678,10 @@ function renderHeroTrend(R) {
   const opOutS = R.costS.map((v, i) => v + R.expS[i]);
 
   const seriesList = [
-    { key: 'in', label: `${pfx}營業總收入`, color: '#22c55e', fill: 'rgba(34, 197, 94, 0.42)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
-    { key: 'out', label: `${pfx}營業總支出`, color: '#f59e0b', fill: 'rgba(245, 158, 11, 0.48)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'in', label: `${pfx}營業總收入`, color: '#34d399', fill: 'rgba(52, 211, 153, 0.38)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#fb7185', fill: 'rgba(251, 113, 133, 0.40)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
     { key: 'net', label: `${pfx}營業淨收`, color: '#ffffff', fill: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
-    { key: 'cash', label: '存款餘額（期末）', color: '#38bdf8', fill: null, data: R.close },
+    { key: 'cash', label: '存款餘額（期末）', color: '#7dd3fc', fill: null, data: R.close },
   ];
 
   legEl.innerHTML = seriesList.map(s => `
