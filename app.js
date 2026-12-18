@@ -42,6 +42,7 @@ function defaults() {
     startYM: nextMonthYM(),
     horizon: 12,
     unit: '萬',
+    heroTheme: 'glass',
     revenues: [
       {
         id: nid('r'), name: '商品收入', amount: 1000000, unitLabel: '專案', everyN: 0, start: 1, delay: 1,
@@ -676,8 +677,9 @@ function renderKPIs(R) {
 
   const endEl = $('#heroEndCash');
   if (endEl) {
+    const isGlass = (state.heroTheme || 'glass') === 'glass';
     endEl.textContent = fmt(end);
-    endEl.style.color = end < 0 ? '#ffb4a9' : '#ffffff';
+    endEl.style.color = end < 0 ? (isGlass ? '#d70015' : '#ffb4a9') : (isGlass ? '#1d1d1f' : '#ffffff');
   }
   const sub = $('#cashSub');
   if (sub) {
@@ -699,13 +701,19 @@ function renderHeroTrend(R) {
   const wrap = $('#heroChartWrap');
   if (!legEl || !wrap) return;
 
+  const isGlass = (state.heroTheme || 'glass') === 'glass';
   const pfx = heroMode === 'monthly' ? '單月' : '累計';
   const cumSum = arr => { let s = 0; return arr.map(v => (s += v)); };
   const opOutS = R.costS.map((v, i) => v + R.expS[i]);
 
-  const seriesList = [
-    { key: 'in', label: `${pfx}營業總收入`, color: '#34d399', fill: 'rgba(52, 211, 153, 0.38)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
-    { key: 'out', label: `${pfx}營業總支出`, color: '#fb7185', fill: 'rgba(251, 113, 133, 0.40)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+  const seriesList = isGlass ? [
+    { key: 'in', label: `${pfx}營業總收入`, color: '#16a34a', fill: 'rgba(22, 163, 74, 0.20)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#e11d48', fill: 'rgba(225, 29, 72, 0.16)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'net', label: `${pfx}營業淨收`, color: '#1d1d1f', fill: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
+    { key: 'cash', label: '存款餘額（期末）', color: '#0071e3', fill: null, data: R.close },
+  ] : [
+    { key: 'in', label: `${pfx}營業總收入`, color: '#34d399', fill: 'rgba(52, 211, 153, 0.36)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#fb7185', fill: 'rgba(251, 113, 133, 0.38)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
     { key: 'net', label: `${pfx}營業淨收`, color: '#ffffff', fill: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
     { key: 'cash', label: '存款餘額（期末）', color: '#7dd3fc', fill: null, data: R.close },
   ];
@@ -730,7 +738,10 @@ function renderHeroTrend(R) {
   const y0 = Math.min(H - B, Math.max(T, y(0)));
   const every = R.H > 18 ? 3 : R.H > 12 ? 2 : 1;
 
-  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.13)'}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
+  const gridZero = isGlass ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.34)';
+  const gridLine = isGlass ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.13)';
+  const guideStroke = isGlass ? 'rgba(0,113,227,0.45)' : 'rgba(255,255,255,0.55)';
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? gridZero : gridLine}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
   const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${Number(m.ym.slice(5))}月</text>`)).join('');
 
   const areasAndLines = activeSeries.map(s => {
@@ -747,7 +758,7 @@ function renderHeroTrend(R) {
   wrap.innerHTML = `
     <svg class="hero-area-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="營收趨勢圖">
       ${grid}${xLabels}${areasAndLines}
-      <line id="heroGuide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="rgba(255,255,255,0.55)" stroke-dasharray="3 3" visibility="hidden"/>
+      <line id="heroGuide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="${guideStroke}" stroke-dasharray="3 3" visibility="hidden"/>
       ${hits}
     </svg>
     <div id="heroTip" class="hero-tooltip" aria-hidden="true"></div>`;
@@ -1142,6 +1153,10 @@ function syncStatic() {
   if (cashEl && document.activeElement !== cashEl) cashEl.value = toDisplayInput(state.cash);
   $$('[data-unit-label]').forEach(el => { el.textContent = state.unit === '萬' ? '萬元' : '元'; });
   $$('.unit-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
+  const theme = state.heroTheme || 'glass';
+  const banner = $('.hero-banner');
+  if (banner) banner.dataset.theme = theme;
+  $$('[data-htheme]').forEach(b => b.classList.toggle('active', b.dataset.htheme === theme));
   document.title = `${state.company || '公司'}｜營運架構與現金流預估`;
 }
 
@@ -1210,6 +1225,15 @@ document.addEventListener('click', e => {
     });
     $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + activeTab));
     refresh();
+    return;
+  }
+
+  const hTheme = e.target.closest('[data-htheme]');
+  if (hTheme) {
+    state.heroTheme = hTheme.dataset.htheme;
+    save();
+    syncStatic();
+    if (lastResult) renderKPIs(lastResult);
     return;
   }
 

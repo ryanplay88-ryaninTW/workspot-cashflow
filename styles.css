@@ -343,7 +343,42 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+  flex-wrap: wrap;
 }
+.hero-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 10px;
+  box-shadow: var(--shadow-sm);
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.14);
+  padding: 0;
+  position: relative;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.swatch:hover { transform: scale(1.15); }
+.swatch.active {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.8px var(--blue);
+}
+.sw-glass { background: linear-gradient(135deg, #ffffff 0%, #e5e8f0 60%, #cfd5e2 100%); }
+.sw-amber { background: linear-gradient(135deg, #e59a24 0%, #b8620b 100%); }
+.sw-titanium { background: linear-gradient(135deg, #c6ae98 0%, #866c55 100%); }
+.sw-ultramarine { background: linear-gradient(135deg, #5c72f0 0%, #2c3eb2 100%); }
+.sw-obsidian { background: linear-gradient(135deg, #43464f 0%, #14151a 100%); }
 .hero-section-title {
   margin: 0;
   font-size: 17px;
@@ -378,38 +413,142 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   cursor: pointer;
 }
 
-/* ---------- Translucent Crystal Amber Hero Banner (Apple Liquid Glass) ---------- */
+/* ---------- 5 iPhone-Style Hero Dashboard Themes ---------- */
 .hero-banner {
   position: relative;
-  background:
-    radial-gradient(circle at 12% 10%, rgba(255, 242, 198, 0.44), transparent 42%),
-    radial-gradient(circle at 88% 92%, rgba(255, 200, 92, 0.30), transparent 44%),
-    linear-gradient(135deg, rgba(217, 130, 18, 0.86) 0%, rgba(188, 99, 12, 0.88) 54%, rgba(148, 69, 8, 0.91) 100%);
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
   color: #ffffff;
   border-radius: 24px;
   padding: 26px 28px 24px;
   margin-bottom: 36px;
-  border: 1px solid rgba(255, 238, 196, 0.45);
-  box-shadow:
-    0 20px 44px rgba(176, 94, 10, 0.22),
-    0 2px 10px rgba(0, 0, 0, 0.06),
-    inset 0 1px 1px rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  transition: background .28s ease, color .22s ease, border-color .22s ease, box-shadow .28s ease;
 }
+
+/* Theme 1 (Default): 純淨玻璃 — Apple Liquid Glass */
+.hero-banner[data-theme="glass"] {
+  background:
+    radial-gradient(circle at 10% 10%, rgba(255, 255, 255, 0.92), transparent 46%),
+    radial-gradient(circle at 90% 90%, rgba(215, 228, 255, 0.45), transparent 48%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(246, 248, 252, 0.72) 55%, rgba(238, 242, 249, 0.76) 100%);
+  color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 18px 42px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.05),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+/* Theme 2: 水晶琥珀 — Crystal Amber */
+.hero-banner[data-theme="amber"] {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(255, 242, 198, 0.44), transparent 42%),
+    radial-gradient(circle at 88% 92%, rgba(255, 200, 92, 0.30), transparent 44%),
+    linear-gradient(135deg, rgba(217, 130, 18, 0.86) 0%, rgba(188, 99, 12, 0.88) 54%, rgba(148, 69, 8, 0.91) 100%);
+  border: 1px solid rgba(255, 238, 196, 0.45);
+  box-shadow: 0 20px 44px rgba(176, 94, 10, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.52);
+}
+
+/* Theme 3: 沙漠鈦金 — Desert Titanium (iPhone 16 Pro) */
+.hero-banner[data-theme="titanium"] {
+  background:
+    radial-gradient(circle at 14% 12%, rgba(255, 240, 224, 0.34), transparent 44%),
+    radial-gradient(circle at 88% 88%, rgba(210, 178, 148, 0.26), transparent 46%),
+    linear-gradient(135deg, rgba(164, 134, 108, 0.90) 0%, rgba(126, 98, 76, 0.93) 55%, rgba(92, 70, 54, 0.95) 100%);
+  border: 1px solid rgba(245, 226, 208, 0.36);
+  box-shadow: 0 20px 44px rgba(92, 70, 54, 0.24), inset 0 1px 1px rgba(255, 244, 232, 0.42);
+}
+
+/* Theme 4: 湛藍琉璃 — Ultramarine (iPhone 16) */
+.hero-banner[data-theme="ultramarine"] {
+  background:
+    radial-gradient(circle at 14% 12%, rgba(140, 168, 255, 0.36), transparent 44%),
+    radial-gradient(circle at 86% 88%, rgba(108, 128, 255, 0.28), transparent 44%),
+    linear-gradient(135deg, rgba(66, 86, 212, 0.90) 0%, rgba(45, 62, 178, 0.93) 55%, rgba(30, 42, 142, 0.96) 100%);
+  border: 1px solid rgba(180, 198, 255, 0.35);
+  box-shadow: 0 20px 44px rgba(40, 56, 170, 0.26), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+}
+
+/* Theme 5: 太空黑鈦 — Space Black Titanium (iPhone Pro) */
+.hero-banner[data-theme="obsidian"] {
+  background:
+    radial-gradient(circle at 14% 12%, rgba(255, 255, 255, 0.12), transparent 42%),
+    radial-gradient(circle at 88% 88%, rgba(96, 130, 220, 0.14), transparent 44%),
+    linear-gradient(135deg, rgba(38, 40, 46, 0.94) 0%, rgba(23, 25, 31, 0.96) 56%, rgba(14, 15, 20, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.24), inset 0 1px 1px rgba(255, 255, 255, 0.18);
+}
+
+/* Pure Glass Light-Mode Adaptive Overrides */
+.hero-banner[data-theme="glass"] .hero-date-ribbon {
+  background: #1d1d1f;
+  color: #ffffff;
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+.hero-banner[data-theme="glass"] .mode-toggle { background: rgba(118, 118, 128, 0.14); }
+.hero-banner[data-theme="glass"] .mode-btn { color: var(--ink-2); }
+.hero-banner[data-theme="glass"] .mode-btn.active { background: #ffffff; color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.hero-banner[data-theme="glass"] .leg-pill { color: var(--ink); background: rgba(0, 0, 0, 0.045); }
+.hero-banner[data-theme="glass"] .leg-pill:hover { background: rgba(0, 0, 0, 0.09); }
+.hero-banner[data-theme="glass"] svg.hero-area-svg text { fill: var(--muted); }
+.hero-banner[data-theme="glass"] .hcard {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.hero-banner[data-theme="glass"] .hcard:hover { background: rgba(255, 255, 255, 0.9); }
+.hero-banner[data-theme="glass"] .hcard-head { color: var(--ink-2); }
+.hero-banner[data-theme="glass"] .hcard-pct { background: rgba(0, 113, 227, 0.10); color: var(--blue); }
+.hero-banner[data-theme="glass"] .hcard-val { color: var(--ink); }
+.hero-banner[data-theme="glass"] .hcard-val small { color: var(--muted); }
+.hero-banner[data-theme="glass"] .hcard-val.neg-txt { color: var(--red); }
+.hero-banner[data-theme="glass"] .hcard-sub { color: var(--muted); }
+.hero-banner[data-theme="glass"] .hero-cash-strip {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+}
+.hero-banner[data-theme="glass"] .hero-cash-left label,
+.hero-banner[data-theme="glass"] .hero-cash-in span,
+.hero-banner[data-theme="glass"] .hc-k,
+.hero-banner[data-theme="glass"] .hc-s { color: var(--muted); }
+.hero-banner[data-theme="glass"] .hc-v { color: var(--ink); }
+.hero-banner[data-theme="glass"] .hero-cash-in input {
+  background: #ffffff;
+  color: var(--ink);
+  border-color: rgba(0, 0, 0, 0.16);
+}
+.hero-banner[data-theme="glass"] .hero-cash-in input::placeholder { color: var(--amber); }
+.hero-banner[data-theme="glass"] .hero-cash-in input:placeholder-shown {
+  background: var(--amber-soft);
+  border-color: rgba(224, 148, 0, 0.55);
+}
+.hero-banner[data-theme="glass"] .hero-tooltip {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ink);
+  border-color: rgba(0, 0, 0, 0.10);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+}
+.hero-banner[data-theme="glass"] .hero-tooltip .tt-h { color: var(--blue); }
+.hero-banner[data-theme="glass"] .hero-tooltip .tt-r span { color: var(--ink-2); }
+
+.hero-banner[data-theme="titanium"] .mode-btn.active { color: #6a4f3a; }
+.hero-banner[data-theme="ultramarine"] .mode-btn.active { color: #2d3eb2; }
+.hero-banner[data-theme="obsidian"] .mode-btn.active { color: #1d1d1f; }
+
 .hero-date-ribbon {
   position: absolute;
   top: 22px;
   right: -6px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
-  color: #7c3a04;
+  color: #1d1d1f;
   font-size: 12.5px;
   font-weight: 700;
   padding: 6px 16px;
   border-radius: 8px 3px 3px 8px;
-  border: 1px solid rgba(255, 235, 190, 0.8);
-  box-shadow: 0 4px 14px rgba(92, 42, 4, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   letter-spacing: 0.01em;
   z-index: 2;
 }
