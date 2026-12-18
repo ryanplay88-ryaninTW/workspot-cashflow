@@ -69,34 +69,38 @@
   </header>
 
   <div class="page">
-    <section class="hero" aria-label="營運總覽">
-      <div class="hero-cash">
-        <div class="hero-cash-top">
-          <label for="cashInput" class="hero-label">現有現金</label>
-          <div class="period-pills">
-            <label class="pill-ctl" title="起始月份">
-              <span>起始</span>
-              <input type="month" data-bind="startYM" data-type="text" data-rerender>
-            </label>
-            <label class="pill-ctl" title="預估期間">
-              <select data-bind="horizon" data-type="int" data-rerender>
-                <option value="6">6 個月</option>
-                <option value="12">12 個月</option>
-                <option value="18">18 個月</option>
-                <option value="24">24 個月</option>
-                <option value="36">36 個月</option>
-              </select>
-            </label>
+    <section class="hero-panel" aria-label="營運總覽儀表板">
+      <div class="hero-top">
+        <div class="hero-cash">
+          <div class="hero-cash-top">
+            <label for="cashInput" class="hero-label">現有現金</label>
+            <div class="period-pills">
+              <label class="pill-ctl" title="起始月份">
+                <span>起始</span>
+                <input type="month" data-bind="startYM" data-type="text" data-rerender>
+              </label>
+              <label class="pill-ctl" title="預估期間">
+                <select data-bind="horizon" data-type="int" data-rerender>
+                  <option value="6">6 個月</option>
+                  <option value="12">12 個月</option>
+                  <option value="18">18 個月</option>
+                  <option value="24">24 個月</option>
+                  <option value="36">36 個月</option>
+                </select>
+              </label>
+            </div>
           </div>
+          <div class="cash-input-wrap">
+            <input id="cashInput" type="number" min="0" step="any" data-money="cash" placeholder="請輸入現有現金">
+            <span class="cash-unit" data-unit-label>萬元</span>
+          </div>
+          <div class="hero-sub" id="cashSub">輸入目前手頭可運用資金，系統將自動計算未來水位</div>
         </div>
-        <div class="cash-input-wrap">
-          <input id="cashInput" type="number" min="0" step="any" data-money="cash" placeholder="請輸入現有現金">
-          <span class="cash-unit" data-unit-label>萬元</span>
-        </div>
-        <div class="hero-sub" id="cashSub">輸入目前手頭可運用資金，系統將自動計算未來水位</div>
+
+        <div class="kpi-strip" id="kpis" aria-live="polite"></div>
       </div>
 
-      <div class="kpi-strip" id="kpis" aria-live="polite"></div>
+      <div class="hero-trend" id="heroTrend" aria-label="每月收支長條趨勢圖"></div>
     </section>
 
     <main>

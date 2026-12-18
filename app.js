@@ -15,10 +15,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const isBlank = v => v === null || v === undefined || v === '' || Number.isNaN(v);
 const num = v => (isBlank(v) ? 0 : Number(v));
 
-const FREQ = [[1, '每月'], [2, '每 2 月'], [3, '每季'], [6, '每半年'], [12, '每年'], [0, '僅一次']];
+const FREQ = [[0, '單一專案（僅一次）'], [1, '每月'], [2, '每 2 月'], [3, '每季'], [6, '每半年'], [12, '每年']];
 const IN_DELAY = [[0, '當月收'], [1, '次月收'], [2, '2 月後收'], [3, '3 月後收']];
 const OUT_DELAY = [[0, '當月付'], [1, '次月付'], [2, '2 月後付'], [3, '3 月後付']];
-const COST_MODE = [['pct', '% 收入'], ['per', '每次發生'], ['monthly', '每月固定']];
+const COST_MODE = [['pct', '% 收入'], ['once', '僅此專案一次'], ['per', '每次發生'], ['monthly', '每月固定']];
 
 const costParentLabel = p => (p ? p.replace(/收入$/, '支出') : '');
 
@@ -44,7 +44,7 @@ function defaults() {
     unit: '萬',
     revenues: [
       {
-        id: nid('r'), name: '商品收入', amount: 1000000, unitLabel: '專案', everyN: 3, start: 1, delay: 1,
+        id: nid('r'), name: '商品收入', amount: 1000000, unitLabel: '專案', everyN: 0, start: 1, delay: 1,
         audiences: ['一般民眾'], revDashed: false, costDashed: false,
         costs: [C('商品設計', 'pct', 30), C('商品製作', 'pct', 10), C('發行通路抽成', 'pct', 30), C('行銷廠商抽成', 'pct', 10), C('行銷費用', 'pct', 30)],
       },
@@ -170,6 +170,7 @@ function compute() {
       for (let m = 1; m <= H; m++) {
         let a = 0;
         if (c.mode === 'monthly') { if (m >= r.start) a = v; }
+        else if (c.mode === 'once') { if (m === r.start) a = v; }
         else if (occurs(m, r.everyN, r.start)) a = per;
         place(cs, m + num(c.delay), a, 'out');
       }
@@ -552,7 +553,8 @@ function updateCalcs(R) {
       if (!el2) return;
       const ci = R.info['cost:' + c.id];
       const parts = [];
-      if (c.mode === 'pct' && !isBlank(c.value) && !isBlank(r.amount)) parts.push(`每次 ${fmt(ci.per)}`);
+      if (c.mode === 'pct' && !isBlank(c.value) && !isBlank(r.amount)) parts.push(`本專案 ${fmt(ci.per)}`);
+      if (c.mode === 'once') parts.push('僅此專案一次');
       if (c.mode === 'monthly') parts.push('每月固定');
       if (c.delay > 0) parts.push(labelOf(OUT_DELAY, c.delay));
       el2.textContent = parts.join('・');
@@ -648,6 +650,54 @@ function renderKPIs(R) {
       <div class="v">${c.v}</div>
       <div class="s">${c.s}</div>
     </div>`).join('');
+
+  renderHeroTrend(R);
+}
+
+/* 上方深色儀表板：每月應收／應付長條＋現金水位趨勢圖 */
+function renderHeroTrend(R) {
+  const el = $('#heroTrend');
+  if (!el) return;
+  const W = 1200, H = 148, L = 54, Rr = 16, T = 16, B = 24;
+  const allVals = [0, ...R.inS, ...R.outS, ...R.close];
+  const minVal = Math.min(0, ...allVals);
+  const maxVal = Math.max(1, ...allVals);
+  const ticks = niceTicks(minVal, maxVal, 3);
+  const lo = ticks[0], hi = ticks.at(-1);
+  const ih = H - T - B, bw = (W - L - Rr) / R.H;
+  const y = v => T + ih - ((v - lo) / (hi - lo)) * ih;
+  const x = i => L + bw * (i + 0.5);
+  const y0 = y(0);
+  const every = R.H > 18 ? 3 : R.H > 12 ? 2 : 1;
+
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)'}" stroke-dasharray="${t === 0 ? '' : '3 3'}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
+  const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${m.short}</text>`)).join('');
+
+  const bars = R.ms.map((m, i) => {
+    const cx = x(i), w = Math.min(22, bw * 0.28), gap = 3;
+    const hIn = Math.max(0, y0 - y(R.inS[i]));
+    const hOut = Math.max(0, y0 - y(R.outS[i]));
+    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#409cff" rx="3.5"><title>${m.label} 應收 ${fmt(R.inS[i])}</title></rect>
+            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#ff453a" rx="3.5" opacity="0.88"><title>${m.label} 應付 ${fmt(R.outS[i])}</title></rect>`;
+  }).join('');
+
+  const pts = R.close.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#161a26" stroke="${v < 0 ? '#ff6961' : '#30d158'}" stroke-width="2.2"><title>${R.ms[i].label} 期末現金 ${fmt(v)}</title></circle>`).join('');
+
+  el.innerHTML = `
+    <div class="hero-trend-head">
+      <span class="hero-trend-title">未來 ${R.H} 個月收支長條與現金趨勢（單位：${state.unit === '萬' ? '萬元' : '元'}）</span>
+      <div class="hero-trend-legend">
+        <span><i style="background:#409cff"></i>每月應收</span>
+        <span><i style="background:#ff453a"></i>每月應付</span>
+        <span><i class="line" style="background:#30d158"></i>期末現金水位</span>
+      </div>
+    </div>
+    <svg class="hero-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每月收支長條與現金趨勢圖">
+      ${grid}${xLabels}${bars}
+      <polyline points="${pts}" fill="none" stroke="#30d158" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      ${dots}
+    </svg>`;
 }
 
 /* ---------------- 圖表（Apple 風格 SVG） ---------------- */
@@ -735,9 +785,11 @@ function donutChart(items, centerLabel, centerVal) {
     return seg;
   }).join('');
 
-  const legend = valid.map(it => {
-    const p = ((it.value / total) * 100).toFixed(1) + '%';
-    return `<tr>
+  // 右側清單列出所有項目（包含尚未填寫或為 0 的類別）
+  const legend = items.map(it => {
+    const p = total > 0 ? ((it.value / total) * 100).toFixed(1) + '%' : '0.0%';
+    const dim = it.value <= 0 ? ' style="opacity:0.5"' : '';
+    return `<tr${dim}>
       <td><span class="dot" style="background:${it.color}"></span>${esc(it.label)}</td>
       <td><b>${fmt(it.value)}</b></td>
       <td class="sub-txt">${p}</td>
