@@ -1283,6 +1283,7 @@ function renderCash(R) {
           <div><span>每月平均應收</span><b>${fmt(R.totIn / R.H)}</b></div>
           <div><span>每月平均應付（成本＋公司費用）</span><b>${fmt(opOutAvg)}</b></div>
           <div><span>每月平均營運淨流入</span><b class="${R.totIn / R.H - opOutAvg < 0 ? 'neg' : 'pos'}">${fmt(R.totIn / R.H - opOutAvg, true)}</b></div>
+          <div><span>建議安全準備金（3 個月固定費用）</span><b>${fmt((R.totExp / R.H) * 3)} ${!isBlank(state.cash) && R.totExp > 0 ? (minV >= (R.totExp / R.H) * 3 ? '<span class="badge ok" style="margin-left:6px">達標</span>' : '<span class="badge todo" style="margin-left:6px">不足</span>') : ''}</b></div>
           <div><span>零收入時（扣資本支出）可支撐</span><b>${isBlank(state.cash) ? '—' : Number.isFinite(runwayNoRev) ? Math.max(0, runwayNoRev).toFixed(1) + ' 個月' : '無固定支出'}</b></div>
           <div><span>累計營運現金流轉正月份</span><b>${R.opNeed === 0 ? '一開始即為正' : R.breakEven >= 0 ? R.ms[R.breakEven].label : '期間內尚未轉正'}</b></div>
           <div><span>期後待收 / 待付（收付款時間差）</span><b>${fmt(R.beyondIn)} / ${fmt(R.beyondOut)}</b></div>
@@ -1683,6 +1684,8 @@ function openAiDiagnosis() {
   const gross = R.totIn - R.totCost;
   const avgGross = gross / H;
   const avgExp = R.totExp / H;
+  const reserve3m = avgExp > 0 ? avgExp * 3 : (opOut / H) * 3;
+  const reserveBasis = avgExp > 0 ? '3 個月公司固定費用' : '3 個月營運支出';
   const minCash = Math.min(...R.close);
   const minIdx = R.close.indexOf(minCash);
   const blanks = countBlank();
@@ -1708,11 +1711,13 @@ function openAiDiagnosis() {
     summary = opNet < 0
       ? `營運呈現虧損（營業淨額 ${fmt(opNet, true)}）：目前收入毛利尚不足以完全覆蓋每月固定費用，需優化成本結構或拉高高毛利業務。`
       : `整體營業雖為正（${fmt(opNet, true)}），但偵測到虧損業務線，建議先止血再放大。`;
-  } else if (isBlank(state.cash) || blanks > 10 || (R.cash0 > 0 && minCash < avgExp * 3)) {
+  } else if (isBlank(state.cash) || blanks > 10 || (R.cash0 > 0 && minCash < reserve3m)) {
     grade = 'B';
     summary = isBlank(state.cash)
-      ? `營業結構正向（營業淨額 ${fmt(opNet, true)}），但尚未填寫「現有現金」，填入後即可完整評估安全水位。`
-      : `營業結構正向，但最低現金水位（${fmt(minCash)}）略緊，建議保留至少 3 個月固定費用作為安全墊。`;
+      ? `營業結構正向（營業淨額 ${fmt(opNet, true)}），但尚未填寫「現有現金」，填入後即可檢核 3 個月安全準備金。`
+      : minCash < reserve3m
+        ? `營業結構正向，但最低現金水位（${fmt(minCash)}）低於「${reserveBasis}」門檻（${fmt(reserve3m)}），建議補足 3 個月以上安全準備金。`
+        : `營業結構正向且現金充裕，補齊剩餘 ${blanks} 項空白預估欄位後即可達 A 級。`;
   }
 
   // 三大關鍵真相卡片
@@ -1738,32 +1743,33 @@ function openAiDiagnosis() {
     });
   }
 
-  // 2. 現金流與墊付風險
+  // 2. 現金流與 3 個月安全準備金檢核
   if (isBlank(state.cash)) {
     truths.push({
       cls: 'warn',
-      title: '真相 ②｜尚未設定「現有現金」，無法判斷是否會斷鏈',
+      title: `真相 ②｜尚未設定「現有現金」（3 個月安全準備金門檻為 ${fmt(reserve3m)}）`,
       body: R.opNeed > 0 && R.opPeakIdx >= 0
-        ? `光是收付款時間差，系統就偵測到 <b>${R.ms[R.opPeakIdx].label}</b> 最多需先墊付 <b>${fmt(R.opNeed)}</b>（另加資本支出 ${fmt(R.totCap)}），建議至少準備 <b>${fmt(R.opNeed + R.totCap + avgExp * 3)}</b> 以上起手資金。`
-        : `請在上方「現有現金」填入目前手頭資金，系統會立即算出最低水位與零收入可撐月數。`,
+        ? `系統偵測到 <b>${R.ms[R.opPeakIdx].label}</b> 最多需先墊付 <b>${fmt(R.opNeed)}</b>（另加資本支出 ${fmt(R.totCap)}），加上 3 個月安全準備金 <b>${fmt(reserve3m)}</b>，建議起手資金至少準備 <b>${fmt(R.opNeed + R.totCap + reserve3m)}</b> 以上。`
+        : `依目前支出計算，3 個月安全準備金至少需 <b>${fmt(reserve3m)}</b>，請在上方填入「現有現金」以檢核是否達標。`,
     });
   } else if (minCash < 0) {
     truths.push({
       cls: 'bad',
-      title: `真相 ②｜現金將於 ${R.ms[minIdx]?.label} 見底（缺口 ${fmt(-minCash)}）`,
-      body: `扣除資本支出 ${fmt(R.totCap)} 與 ${R.opPeakIdx >= 0 ? R.ms[R.opPeakIdx].label + ' 最高墊付 ' + fmt(R.opNeed) : '營運支出'} 後，現有現金 ${fmt(R.cash0)} 不足以撐過低谷，至少需再補足 <b>${fmt(-minCash + avgExp * 2)}</b> 週轉金。`,
+      title: `真相 ②｜現金將於 ${R.ms[minIdx]?.label} 斷鏈（缺口 ${fmt(-minCash)}）`,
+      body: `現有現金 ${fmt(R.cash0)} 無法撐過低谷。若要同時維持「${reserveBasis}（<b>${fmt(reserve3m)}</b>）」以上安全準備金，共需補足 <b>${fmt(-minCash + reserve3m)}</b>。`,
     });
-  } else if (R.opNeed > 0 && R.opPeakIdx >= 0) {
+  } else if (minCash < reserve3m) {
     truths.push({
-      cls: R.opNeed > R.cash0 * 0.4 ? 'warn' : 'good',
-      title: `真相 ②｜${R.ms[R.opPeakIdx].label} 出現最大墊付波谷（需先墊 ${fmt(R.opNeed)}）`,
-      body: `期間最低現金水位為 <b>${fmt(minCash)}</b>（${R.ms[minIdx]?.label}），不會斷鏈。但若能把專案改成「預購／分期先收訂金」，就能大幅減少墊付壓力。`,
+      cls: 'warn',
+      title: `真相 ②｜最低現金水位（${fmt(minCash)}）未達 3 個月安全準備金門檻（${fmt(reserve3m)}）`,
+      body: `雖然期間內不會歸零，但在 <b>${R.ms[minIdx]?.label}</b> 會跌破 3 個月安全準備金（短缺 <b>${fmt(reserve3m - minCash)}</b>）。建議增備週轉金或將專案改為分期先收訂金。`,
     });
   } else {
+    const monthsCovered = avgExp > 0 ? (minCash / avgExp).toFixed(1) : '3+';
     truths.push({
       cls: 'good',
-      title: `真相 ②｜現金流非常穩健，最低水位維持在 ${fmt(minCash)}`,
-      body: `預估期間內沒有出現營運墊付缺口，手頭資金具備良好的擴張與抗風險緩衝。`,
+      title: `真相 ②｜安全準備金達標！最低水位 ${fmt(minCash)}（超過 3 個月安全門檻 ${fmt(reserve3m)}）`,
+      body: `即使在最低點（${R.ms[minIdx]?.label}）仍保有約 <b>${monthsCovered} 個月</b>固定費用作為安全準備金，現金流具備良好的抗風險緩衝。`,
     });
   }
 
@@ -1794,6 +1800,7 @@ function openAiDiagnosis() {
   // 具體破局行動建議
   const tips = [];
   if (losers.length) tips.push(`立即調整 <b>${esc(losers[0].name)}</b> 的抽成與行銷比例，將總成本壓回 <b>75% 以內</b>（每檔至少留 25% 毛利）再啟動。`);
+  if (!isBlank(state.cash) && minCash < reserve3m) tips.push(`為確保隨時保有 <b>3 個月以上安全準備金（${fmt(reserve3m)}）</b>，建議在 ${R.ms[minIdx]?.label} 前至少補足 <b>${fmt(reserve3m - minCash)}</b> 現金緩衝。`);
   if (R.opNeed > 0) tips.push(`針對大型專案改用「<b>分期開發票／預購先收 30～50% 訂金</b>」，把 ${R.ms[R.opPeakIdx]?.label ?? ''} 的墊付缺口（${fmt(R.opNeed)}）降到最低。`);
   if (avgExp > avgGross && R.totExp > 0) tips.push(`前半年優先控管固定費用，若能每月省下 <b>${fmt(avgExp - avgGross)}</b>（如縮小租金或改外包分潤），就能馬上達成月月損益兩平。`);
   if (stars[0]) tips.push(`放大高毛利的 <b>${esc(stars[0].name)}</b>（毛利率 ${stars[0].rate.toFixed(0)}%），例如增加開班頻率、推出套組或線上錄播課。`);
