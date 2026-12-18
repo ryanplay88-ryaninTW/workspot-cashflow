@@ -1029,71 +1029,103 @@ function donutChart(items, centerLabel, centerVal) {
     </div>`;
 }
 
-function openExpenseDrill(kind) {
+let drillState = { kind: null, monthIdx: -1, scope: 'single' }; // monthIdx: -1 = 全期間
+
+function openExpenseDrill(kind, monthIdx = null, scope = null) {
   const R = lastResult || compute();
-  if (kind === 'opneed') { openOpNeedDrill(R); return; }
+  if (kind === 'opneed') {
+    const defIdx = R.opPeakIdx >= 0 ? R.opPeakIdx : 0;
+    drillState = { kind: 'opneed', monthIdx: monthIdx === null ? defIdx : monthIdx, scope: scope || 'single' };
+    openOpNeedDrill(R);
+    return;
+  }
   if (kind === 'remain') { openRemainDrill(R); return; }
+  drillState = { kind, monthIdx: monthIdx === null ? -1 : monthIdx, scope: 'single' };
   const meta = {
-    rev: { title: '收入（應收）來源明細', total: R.totIn, center: '總應收' },
-    cost: { title: '業務直接成本明細', total: R.totCost, center: '直接成本' },
-    exp: { title: '公司固定費用明細', total: R.totExp, center: '公司費用' },
-    cap: { title: '資本支出明細', total: R.totCap, center: '資本支出' },
+    rev: { title: '收入（應收）來源明細', center: '應收' },
+    cost: { title: '業務直接成本明細', center: '直接成本' },
+    exp: { title: '公司固定費用明細', center: '公司費用' },
+    cap: { title: '資本支出明細', center: '資本支出' },
   }[kind];
   if (!meta) return;
 
+  const mIdx = drillState.monthIdx;
+  const valOf = l => (mIdx < 0 ? l.total : (l.series[mIdx] || 0));
   const rows = R.lines
     .filter(l => l.kind === kind)
-    .sort((a, b) => b.total - a.total);
-  const filledCount = rows.filter(l => l.total > 0).length;
+    .map(l => ({ l, v: valOf(l) }))
+    .sort((a, b) => b.v - a.v);
+  const tot = rows.reduce((a, x) => a + x.v, 0);
+  const filledCount = rows.filter(x => x.v > 0).length;
   const pal = kind === 'rev' ? REV_PALETTE : PALETTE;
 
-  const slices = rows.map((l, idx) => {
+  const slices = rows.map(({ l, v }, idx) => {
     const prefix = l.parent ? `${costParentLabel(l.parent)} › ` : l.group ? `${l.group} › ` : '';
-    return {
-      label: `${prefix}${l.name}`,
-      value: l.total,
-      color: pal[idx % pal.length],
-    };
+    return { label: `${prefix}${l.name}`, value: v, color: pal[idx % pal.length] };
   });
 
+  const mOpts = `<option value="-1" ${mIdx < 0 ? 'selected' : ''}>全期間（${R.H} 個月合計）</option>`
+    + R.ms.map((m, i) => `<option value="${i}" ${mIdx === i ? 'selected' : ''}>單月：${m.label}</option>`).join('');
+  const periodTxt = mIdx < 0 ? `${R.H} 個月合計` : `${R.ms[mIdx].label} 單月`;
+
   $('#drillTitle').textContent = meta.title;
-  $('#drillSub').textContent = `共 ${rows.length} 個項目（已填寫 ${filledCount} 項）｜${R.H} 個月合計 ${fmt(meta.total)}`;
-  $('#drillBody').innerHTML = donutChart(slices, meta.center, fmt(meta.total));
+  $('#drillSub').textContent = `共 ${rows.length} 個項目（有金額 ${filledCount} 項）｜${periodTxt} ${fmt(tot)}`;
+  $('#drillBody').innerHTML = `
+    <div class="modal-bar">
+      <label style="font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:8px">
+        檢視區間 <select id="drillMonthSel">${mOpts}</select>
+      </label>
+      <span style="font-size:12.5px;color:var(--muted)">合計 <b style="color:var(--ink)">${fmt(tot)}</b></span>
+    </div>
+    ${donutChart(slices, meta.center, fmt(tot))}`;
   $('#drillModal').classList.remove('hidden');
 }
 
 function openOpNeedDrill(R) {
-  $('#drillTitle').textContent = '最高墊付週轉金（來源明細）';
-  if (R.opNeed <= 0 || R.opPeakIdx < 0) {
-    $('#drillSub').textContent = '預估期間內每月累計營運收支皆為正數，不需要額外墊付週轉金。';
-    $('#drillBody').innerHTML = `<div class="banner good" style="margin-top:0">✓ 從第 1 個月起累計營運收入皆大於支出，所需墊付週轉金為 0。</div>`;
-    $('#drillModal').classList.remove('hidden');
-    return;
-  }
-  const idx = R.opPeakIdx;
-  const peakLabel = R.ms[idx]?.label ?? '';
-  const sumTo = arr => arr.slice(0, idx + 1).reduce((a, b) => a + b, 0);
-  const inItems = R.lines.filter(l => l.kind === 'rev').map(l => ({ name: l.name, val: sumTo(l.series) })).filter(x => x.val > 0);
+  const idx = Math.max(0, Math.min(R.H - 1, drillState.monthIdx));
+  const isSingle = drillState.scope === 'single';
+  const mLabel = R.ms[idx]?.label ?? '';
+  const peakIdx = R.opPeakIdx;
+
+  const pick = arr => (isSingle ? (arr[idx] || 0) : arr.slice(0, idx + 1).reduce((a, b) => a + b, 0));
+  const inItems = R.lines.filter(l => l.kind === 'rev').map(l => ({ name: l.name, val: pick(l.series) })).filter(x => x.val > 0);
   const outItems = R.lines.filter(l => l.kind === 'cost' || l.kind === 'exp').map(l => {
     const pfx = l.parent ? `${costParentLabel(l.parent)} › ` : l.group ? `${l.group} › ` : '';
-    return { name: `${pfx}${l.name}`, kind: l.kind === 'cost' ? '成本' : '公司費用', val: sumTo(l.series) };
+    return { name: `${pfx}${l.name}`, kind: l.kind === 'cost' ? '成本' : '公司費用', val: pick(l.series) };
   }).filter(x => x.val > 0).sort((a, b) => b.val - a.val);
 
-  const totInTo = inItems.reduce((a, b) => a + b.val, 0);
-  const totOutTo = outItems.reduce((a, b) => a + b.val, 0);
+  const totIn = inItems.reduce((a, b) => a + b.val, 0);
+  const totOut = outItems.reduce((a, b) => a + b.val, 0);
+  const net = totIn - totOut;
+  const scopeLabel = isSingle ? `${mLabel} 單月` : `截至 ${mLabel} 累計`;
 
-  $('#drillSub').textContent = `在 ${peakLabel} 時因「先墊付成本／費用、後收款」，累計營運現金流達到最低點，最多需先墊付 ${fmt(R.opNeed)}。`;
+  const mOpts = R.ms.map((m, i) => `<option value="${i}" ${idx === i ? 'selected' : ''}>${m.label}${i === peakIdx ? '（最高墊付）' : ''}</option>`).join('');
+
+  $('#drillTitle').textContent = '最高墊付週轉金（來源明細）';
+  $('#drillSub').textContent = peakIdx >= 0
+    ? `期間最高墊付發生於 ${R.ms[peakIdx].label}（${fmt(R.opNeed)}）；下方可切換查看任一單月或累計收支來源。`
+    : '預估期間內每月累計營運收支皆為正數；下方仍可切換查看各月收支來源。';
+
   $('#drillBody').innerHTML = `
-    <div class="banner info" style="margin:0 0 14px">
-      計算公式（截至 <b>${peakLabel}</b>）：累計營運收入 <b>${fmt(totInTo)}</b> − 累計營運支出 <b>${fmt(totOutTo)}</b> ＝ <b class="neg">-${fmt(R.opNeed)}</b>（需先墊付 <b>${fmt(R.opNeed)}</b>）
+    <div class="modal-bar">
+      <label style="font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:8px">
+        選擇月份 <select id="drillMonthSel">${mOpts}</select>
+      </label>
+      <div class="modal-seg" role="group" aria-label="單月或累計">
+        <button type="button" class="${isSingle ? 'active' : ''}" data-dscope="single">單月明細</button>
+        <button type="button" class="${!isSingle ? 'active' : ''}" data-dscope="cum">截至該月累計</button>
+      </div>
     </div>
-    <h4 style="margin:0 0 6px;font-size:13px;color:var(--muted)">＋ 截至 ${peakLabel} 已收到的營運收入（合計 ${fmt(totInTo)}）</h4>
+    <div class="banner ${net < 0 ? 'info' : 'good'}" style="margin:0 0 14px">
+      ${scopeLabel}：營運收入 <b>${fmt(totIn)}</b> − 營運支出 <b>${fmt(totOut)}</b> ＝ <b class="${net < 0 ? 'neg' : 'pos'}">${fmt(net, true)}</b>${net < 0 ? `（需墊付 <b>${fmt(-net)}</b>）` : '（正向淨流入）'}
+    </div>
+    <h4 style="margin:0 0 6px;font-size:13px;color:var(--muted)">＋ ${scopeLabel}營運收入（合計 ${fmt(totIn)}）</h4>
     <table class="clean-list" style="margin-bottom:14px">
-      ${inItems.map(x => `<tr><td>${esc(x.name)}</td><td><b class="pos">+${fmt(x.val)}</b></td></tr>`).join('') || '<tr><td class="sub-txt">此時段尚無收到款項</td><td>0</td></tr>'}
+      ${inItems.map(x => `<tr><td>${esc(x.name)}</td><td><b class="pos">+${fmt(x.val)}</b></td></tr>`).join('') || '<tr><td class="sub-txt">本月無營運收入</td><td>0</td></tr>'}
     </table>
-    <h4 style="margin:0 0 6px;font-size:13px;color:var(--muted)">− 截至 ${peakLabel} 需先支付的營運支出（合計 ${fmt(totOutTo)}）</h4>
+    <h4 style="margin:0 0 6px;font-size:13px;color:var(--muted)">− ${scopeLabel}營運支出（合計 ${fmt(totOut)}）</h4>
     <table class="clean-list">
-      ${outItems.map(x => `<tr><td>${esc(x.name)} <span class="badge" style="margin-left:4px">${x.kind}</span></td><td><b class="neg">-${fmt(x.val)}</b></td></tr>`).join('')}
+      ${outItems.map(x => `<tr><td>${esc(x.name)} <span class="badge" style="margin-left:4px">${x.kind}</span></td><td><b class="neg">-${fmt(x.val)}</b></td></tr>`).join('') || '<tr><td class="sub-txt">本月無營運支出</td><td>0</td></tr>'}
     </table>`;
   $('#drillModal').classList.remove('hidden');
 }
@@ -1411,6 +1443,10 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.id === 'drillMonthSel') {
+    openExpenseDrill(drillState.kind, Number(el.value), drillState.scope);
+    return;
+  }
   if (el.dataset.ov) {
     const raw = el.value.replace(/,/g, '').trim();
     const key = el.dataset.ov, ym = el.dataset.ym;
@@ -1459,6 +1495,12 @@ document.addEventListener('click', e => {
     });
     $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + activeTab));
     refresh();
+    return;
+  }
+
+  const dScope = e.target.closest('[data-dscope]');
+  if (dScope) {
+    openExpenseDrill(drillState.kind, drillState.monthIdx, dScope.dataset.dscope);
     return;
   }
 
