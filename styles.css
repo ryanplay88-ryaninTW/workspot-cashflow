@@ -147,6 +147,24 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 .auth-field input:focus { border-color: var(--blue); }
+.pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pass-wrap input { padding-right: 42px; }
+.pass-eye {
+  position: absolute;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.pass-eye:hover { background: rgba(0, 0, 0, 0.05); color: var(--ink); }
 .auth-err {
   min-height: 18px;
   font-size: 12.5px;

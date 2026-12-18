@@ -1153,7 +1153,7 @@ const AUTH_KEY = 'company-cashflow-auth-v1';
 const AUTH_SHA256 = 'd21e3adc991d1a950087106184a39cce4f5da65acd87cfb0c520805c4471e304';
 
 async function verifyCred(u, p) {
-  const text = `${u.trim()}:${p}`;
+  const text = `${u.trim().toUpperCase()}:${p.trim()}`;
   if (window.crypto && crypto.subtle) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -1195,6 +1195,18 @@ $('#authForm')?.addEventListener('submit', async e => {
     void card.offsetWidth;
     card.classList.add('shake');
   }
+});
+
+$('#togglePass')?.addEventListener('click', () => {
+  const inp = $('#authPass');
+  const btn = $('#togglePass');
+  if (!inp || !btn) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-label', show ? '隱藏密碼' : '顯示密碼');
+  $('.eye-open', btn)?.classList.toggle('hidden', show);
+  $('.eye-off', btn)?.classList.toggle('hidden', !show);
+  inp.focus();
 });
 
 $('#btnLogout')?.addEventListener('click', () => setAuthed(false));
