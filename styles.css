@@ -1194,6 +1194,60 @@ input.unit-edit:hover, input.unit-edit:focus { background: #fff; border-color: v
 }
 .drawer .full { grid-column: 1 / -1; }
 
+/* Installment invoice / collection schedule inside revenue drawer */
+.inst-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.inst-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.inst-item {
+  background: rgba(117, 146, 173, 0.08);
+  border: 1px solid rgba(117, 146, 173, 0.18);
+  border-radius: 8px;
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.inst-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #3d566e;
+}
+.inst-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.inst-amt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.inst-amt input.num-in {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.inst-sum {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 /* Apple Keynote Smooth Flow Connectors */
 .conn {
   width: 38px;

@@ -15,7 +15,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const isBlank = v => v === null || v === undefined || v === '' || Number.isNaN(v);
 const num = v => (isBlank(v) ? 0 : Number(v));
 
-const FREQ = [[0, '單一專案（僅一次）'], [1, '每月'], [2, '每 2 月'], [3, '每季'], [6, '每半年'], [12, '每年']];
+const FREQ = [[0, '單一專案（僅一次）'], [-1, '分期開發票／指定收款'], [1, '每月'], [2, '每 2 月'], [3, '每季'], [6, '每半年'], [12, '每年']];
 const IN_DELAY = [[0, '當月收'], [1, '次月收'], [2, '2 月後收'], [3, '3 月後收']];
 const OUT_DELAY = [[0, '當月付'], [1, '次月付'], [2, '2 月後付'], [3, '3 月後付']];
 const COST_MODE = [['pct', '% 收入'], ['once', '僅此專案一次'], ['per', '每次發生'], ['monthly', '每月固定']];
@@ -164,7 +164,17 @@ function compute() {
     const revKey = 'rev:' + r.id;
     const revOv = state.overrides[revKey] || {};
     const revOvIdx = new Set();
-    for (let m = 1; m <= H; m++) if (occurs(m, r.everyN, r.start)) { occ++; place(s, m + num(r.delay), amt, 'in'); }
+    const isInst = Number(r.everyN) === -1;
+    const insts = isInst && Array.isArray(r.installments) ? r.installments : [];
+
+    if (isInst) {
+      insts.forEach(ins => {
+        const a = num(ins.amount);
+        if (a > 0) { occ++; place(s, num(ins.payMonth) || 1, a, 'in'); }
+      });
+    } else {
+      for (let m = 1; m <= H; m++) if (occurs(m, r.everyN, r.start)) { occ++; place(s, m + num(r.delay), amt, 'in'); }
+    }
     ms.forEach((mo, i) => {
       if (revOv[mo.ym] !== undefined) {
         s[i] = revOv[mo.ym];
@@ -178,21 +188,39 @@ function compute() {
     r.costs.forEach(c => {
       const v = num(c.value);
       const cs = zero();
-      const per = c.mode === 'pct' ? amt * v / 100 : v;
+      const basePer = c.mode === 'pct' ? amt * v / 100 : v;
       if (c.mode === 'pct') pctSum += v;
-      for (let m = 1; m <= H; m++) {
-        let a = 0;
+
+      if (isInst) {
         if (c.mode === 'monthly') {
-          if (m >= r.start) a = v;
+          const firstM = Math.min(...insts.map(x => num(x.invMonth) || 1), r.start || 1);
+          for (let m = firstM; m <= H; m++) place(cs, m + num(c.delay), v, 'out');
         } else if (c.mode === 'once') {
-          if (m === r.start) a = v;
-        } else if (occurs(m, r.everyN, r.start)) {
-          // 若該次收入在月表中被手動覆寫，改由下方覆寫邏輯計算對應成本
-          const revMonthIdx = m + num(r.delay) - 1;
-          if (!revOvIdx.has(revMonthIdx)) a = per;
+          const firstM = insts.length ? (num(insts[0].invMonth) || 1) : (r.start || 1);
+          place(cs, firstM + num(c.delay), v, 'out');
+        } else {
+          insts.forEach(ins => {
+            const payIdx = (num(ins.payMonth) || 1) - 1;
+            if (revOvIdx.has(payIdx)) return;
+            const a = c.mode === 'pct' ? num(ins.amount) * v / 100 : v;
+            place(cs, (num(ins.invMonth) || 1) + num(c.delay), a, 'out');
+          });
         }
-        place(cs, m + num(c.delay), a, 'out');
+      } else {
+        for (let m = 1; m <= H; m++) {
+          let a = 0;
+          if (c.mode === 'monthly') {
+            if (m >= r.start) a = v;
+          } else if (c.mode === 'once') {
+            if (m === r.start) a = v;
+          } else if (occurs(m, r.everyN, r.start)) {
+            const revMonthIdx = m + num(r.delay) - 1;
+            if (!revOvIdx.has(revMonthIdx)) a = basePer;
+          }
+          place(cs, m + num(c.delay), a, 'out');
+        }
       }
+
       // 月表手動新增／修改收入時，% 收入與「每次發生」成本自動連動計算
       if (c.mode === 'pct' || c.mode === 'per') {
         revOvIdx.forEach(i => {
@@ -204,7 +232,7 @@ function compute() {
         });
       }
       lines.push({ key: 'cost:' + c.id, kind: 'cost', name: c.name, parent: r.name, parentId: r.id, series: cs });
-      info['cost:' + c.id] = { per, mode: c.mode };
+      info['cost:' + c.id] = { per: basePer, mode: c.mode };
     });
     info[revKey].pctSum = pctSum;
   });
@@ -316,7 +344,9 @@ function renderStructure() {
 
   const revRow = (r, ri) => {
     const revOpen = openDrawers.has('rev:' + r.id);
-    const metaText = `${labelOf(FREQ, r.everyN)}・${labelOf(IN_DELAY, r.delay)}`;
+    const isInst = Number(r.everyN) === -1;
+    const insts = isInst && Array.isArray(r.installments) ? r.installments : [];
+    const metaText = isInst ? `分期（${insts.length} 期）` : `${labelOf(FREQ, r.everyN)}・${labelOf(IN_DELAY, r.delay)}`;
     const audCount = Math.max(1, r.audiences.length);
 
     return `
@@ -331,7 +361,7 @@ function renderStructure() {
             <span class="unit-tag">${uSuf}/<input class="unit-edit" data-bind="revenues.${ri}.unitLabel" data-type="text" value="${esc(r.unitLabel)}" aria-label="單位"></span>
           </div>
           <div class="meta-row">
-            <button type="button" class="meta-pill ${revOpen ? 'open' : ''}" data-drawer="rev:${r.id}" title="調整頻率與收款時間">
+            <button type="button" class="meta-pill ${revOpen ? 'open' : ''}" data-drawer="rev:${r.id}" title="調整開發票月份與收款時間">
               <span>${metaText}</span>${gearSvg}
             </button>
             <span class="eq-badge" data-sub="rev:${r.id}"></span>
@@ -339,8 +369,34 @@ function renderStructure() {
           ${revOpen ? `
             <div class="drawer">
               <label>發生頻率<select data-bind="revenues.${ri}.everyN" data-type="int">${opts(FREQ, r.everyN)}</select></label>
-              <label>起始月份<select data-bind="revenues.${ri}.start" data-type="int">${monthOpts(r.start)}</select></label>
-              <label class="full">收款時間<select data-bind="revenues.${ri}.delay" data-type="int">${opts(IN_DELAY, r.delay)}</select></label>
+              ${isInst ? `
+                <div class="inst-box">
+                  <div class="inst-head">
+                    <span>分期開發票與收款排程</span>
+                    <button type="button" class="btn-soft-add" data-act="add-inst" data-i="${ri}">＋ 加一期</button>
+                  </div>
+                  ${insts.map((ins, ii) => `
+                    <div class="inst-item">
+                      <div class="inst-top">
+                        <span>第 ${ii + 1} 期</span>
+                        <button type="button" class="icon-mini del" data-act="del-inst" data-i="${ri}" data-j="${ii}" title="刪除此期">×</button>
+                      </div>
+                      <div class="inst-grid">
+                        <label>開發票月份<select data-bind="revenues.${ri}.installments.${ii}.invMonth" data-type="int">${monthOpts(ins.invMonth)}</select></label>
+                        <label>實際收款月<select data-bind="revenues.${ri}.installments.${ii}.payMonth" data-type="int">${monthOpts(ins.payMonth)}</select></label>
+                      </div>
+                      <div class="inst-amt">
+                        <span style="font-size:11px;color:var(--muted);white-space:nowrap">金額</span>
+                        <input class="num-in" type="number" min="0" step="any" data-money="revenues.${ri}.installments.${ii}.amount" value="${esc(toDisplayInput(ins.amount))}" placeholder="預估">
+                        <span style="font-size:11px;color:var(--muted)">${uSuf}</span>
+                      </div>
+                    </div>`).join('')}
+                  <div class="inst-sum" data-instsum="${r.id}"></div>
+                </div>
+              ` : `
+                <label>開發票月份<select data-bind="revenues.${ri}.start" data-type="int">${monthOpts(r.start)}</select></label>
+                <label>收款時間<select data-bind="revenues.${ri}.delay" data-type="int">${opts(IN_DELAY, r.delay)}</select></label>
+              `}
             </div>` : ''}
         </div>
 
@@ -555,23 +611,28 @@ function updateCalcs(R) {
   state.revenues.forEach(r => {
     const line = R.lines.find(l => l.key === 'rev:' + r.id);
     const inf = R.info['rev:' + r.id];
-    const isOnce = Number(r.everyN) === 0;
+    const isProject = Number(r.everyN) <= 0; // 單一專案(0) 或 分期(-1)
     const el = $(`[data-sub="rev:${r.id}"]`);
     if (el) {
-      if (isBlank(r.amount)) {
+      if (isBlank(r.amount) && line.total <= 0) {
         el.textContent = '待填預估';
         el.className = 'eq-badge empty';
       } else {
-        el.textContent = isOnce ? `合計 ${fmt(line.total)}` : `月均 ${fmt(line.total / H)}`;
+        el.textContent = isProject ? `合計 ${fmt(line.total)}` : `月均 ${fmt(line.total / H)}`;
         el.className = 'eq-badge';
       }
+    }
+    const instEl = $(`[data-instsum="${r.id}"]`);
+    if (instEl && Number(r.everyN) === -1) {
+      const iTot = (r.installments || []).reduce((a, x) => a + num(x.amount), 0);
+      instEl.innerHTML = `<span>分期合計</span><b>${fmt(iTot)}</b>`;
     }
     const costLines = R.lines.filter(l => l.kind === 'cost' && l.parentId === r.id);
     const ct = costLines.reduce((a, l) => a + l.total, 0);
     const totalMargin = line.total - ct;
     const cs = $(`[data-sub="costsum:${r.id}"]`);
     if (cs) {
-      if (isOnce) {
+      if (isProject) {
         cs.innerHTML = `專案成本 <b>${fmt(ct)}</b> · 毛利 <b class="${totalMargin < 0 ? 'neg' : 'pos'}">${fmt(totalMargin, true)}</b>`;
       } else {
         const margin = totalMargin / H;
@@ -1366,6 +1427,22 @@ document.addEventListener('change', e => {
     let v = el.value;
     if (el.dataset.type === 'int') v = parseInt(v, 10);
     setPath(el.dataset.bind, v);
+    // 切換為「分期開發票／指定收款」時，若尚未有分期資料，自動拆出 2 期預設值
+    const mInst = el.dataset.bind.match(/^revenues\.(\d+)\.everyN$/);
+    if (mInst && v === -1) {
+      const r = state.revenues[Number(mInst[1])];
+      if (!Array.isArray(r.installments) || !r.installments.length) {
+        const half = r.amount ? Math.round(num(r.amount) / 2) : null;
+        const s1 = r.start || 1;
+        const p1 = Math.min(state.horizon, s1 + num(r.delay));
+        const s2 = Math.min(state.horizon, s1 + 1);
+        const p2 = Math.min(state.horizon, s2 + num(r.delay));
+        r.installments = [
+          { id: nid('i'), invMonth: s1, payMonth: p1, amount: half },
+          { id: nid('i'), invMonth: s2, payMonth: p2, amount: half },
+        ];
+      }
+    }
     save();
     renderAll();
   }
@@ -1461,6 +1538,16 @@ document.addEventListener('click', e => {
       state.revenues[i].costs.splice(j, 1); break;
     case 'add-aud':
       state.revenues[i].audiences.push('新客群'); break;
+    case 'add-inst': {
+      const r = state.revenues[i];
+      r.installments ||= [];
+      const last = r.installments.at(-1);
+      const nextM = last ? Math.min(state.horizon, (num(last.invMonth) || 1) + 1) : 1;
+      r.installments.push({ id: nid('i'), invMonth: nextM, payMonth: nextM, amount: null });
+      break;
+    }
+    case 'del-inst':
+      state.revenues[i].installments?.splice(j, 1); break;
     case 'add-exp':
       state.expenses.push({ id: nid('e'), name: '新費用', group: '', amount: null, everyN: 1, start: 1 }); break;
     case 'del-exp':
