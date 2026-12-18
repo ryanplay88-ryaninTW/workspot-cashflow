@@ -998,7 +998,7 @@ input.unit-edit:hover, input.unit-edit:focus { background: #fff; border-color: v
   background: rgba(255, 255, 255, 0.94);
   border: 1px solid var(--line);
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 6px;
 }
 .drawer label {
@@ -1008,10 +1008,12 @@ input.unit-edit:hover, input.unit-edit:focus { background: #fff; border-color: v
   color: var(--muted);
 }
 .drawer select {
+  width: 100%;
+  min-width: 0;
   border: 1px solid var(--line-strong);
   border-radius: 7px;
   background: #fff;
-  padding: 3px 5px;
+  padding: 4px 6px;
   font-size: 11.5px;
 }
 .drawer .full { grid-column: 1 / -1; }

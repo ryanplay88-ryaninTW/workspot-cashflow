@@ -528,22 +528,28 @@ function updateCalcs(R) {
   state.revenues.forEach(r => {
     const line = R.lines.find(l => l.key === 'rev:' + r.id);
     const inf = R.info['rev:' + r.id];
+    const isOnce = Number(r.everyN) === 0;
     const el = $(`[data-sub="rev:${r.id}"]`);
     if (el) {
       if (isBlank(r.amount)) {
         el.textContent = '待填預估';
         el.className = 'eq-badge empty';
       } else {
-        el.textContent = `月均 ${fmt(line.total / H)}`;
+        el.textContent = isOnce ? `單次 ${fmt(line.total)}` : `月均 ${fmt(line.total / H)}`;
         el.className = 'eq-badge';
       }
     }
     const costLines = R.lines.filter(l => l.kind === 'cost' && l.parentId === r.id);
     const ct = costLines.reduce((a, l) => a + l.total, 0);
-    const margin = (line.total - ct) / H;
+    const totalMargin = line.total - ct;
     const cs = $(`[data-sub="costsum:${r.id}"]`);
     if (cs) {
-      cs.innerHTML = `月均成本 <b>${fmt(ct / H)}</b> · 毛利 <b class="${margin < 0 ? 'neg' : 'pos'}">${fmt(margin, true)}/月</b>`;
+      if (isOnce) {
+        cs.innerHTML = `專案成本 <b>${fmt(ct)}</b> · 毛利 <b class="${totalMargin < 0 ? 'neg' : 'pos'}">${fmt(totalMargin, true)}</b>`;
+      } else {
+        const margin = totalMargin / H;
+        cs.innerHTML = `月均成本 <b>${fmt(ct / H)}</b> · 毛利 <b class="${margin < 0 ? 'neg' : 'pos'}">${fmt(margin, true)}/月</b>`;
+      }
     }
     const w = $(`[data-warn="${r.id}"]`);
     if (w) {
