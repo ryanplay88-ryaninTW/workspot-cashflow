@@ -244,10 +244,10 @@ function compute() {
   let bal = cash0;
   net.forEach(n => { open.push(bal); bal += n; close.push(bal); });
 
-  let cum = 0, minCum = 0, breakEven = -1, wasNeg = false;
+  let cum = 0, minCum = 0, opPeakIdx = -1, breakEven = -1, wasNeg = false;
   opNet.forEach((v, i) => {
     cum += v;
-    if (cum < minCum) minCum = cum;
+    if (cum < minCum) { minCum = cum; opPeakIdx = i; }
     if (cum < 0) wasNeg = true;
     if (wasNeg && cum >= 0 && breakEven < 0) breakEven = i;
   });
@@ -256,7 +256,7 @@ function compute() {
   return {
     ms, H, lines, info, inS, costS, expS, capS, outS, net, opNet, open, close, cash0,
     totIn: sum(inS), totCost: sum(costS), totExp: sum(expS), totCap: sum(capS), totOut: sum(outS),
-    opNeed: -minCum, breakEven, beyondIn, beyondOut,
+    opNeed: -minCum, opPeakIdx, breakEven, beyondIn, beyondOut,
   };
 }
 
@@ -912,7 +912,10 @@ function donutChart(items, centerLabel, centerVal) {
 
 function openExpenseDrill(kind) {
   const R = lastResult || compute();
+  if (kind === 'opneed') { openOpNeedDrill(R); return; }
+  if (kind === 'remain') { openRemainDrill(R); return; }
   const meta = {
+    rev: { title: '收入（應收）來源明細', total: R.totIn, center: '總應收' },
     cost: { title: '業務直接成本明細', total: R.totCost, center: '直接成本' },
     exp: { title: '公司固定費用明細', total: R.totExp, center: '公司費用' },
     cap: { title: '資本支出明細', total: R.totCap, center: '資本支出' },
@@ -923,19 +926,70 @@ function openExpenseDrill(kind) {
     .filter(l => l.kind === kind)
     .sort((a, b) => b.total - a.total);
   const filledCount = rows.filter(l => l.total > 0).length;
+  const pal = kind === 'rev' ? REV_PALETTE : PALETTE;
 
   const slices = rows.map((l, idx) => {
     const prefix = l.parent ? `${costParentLabel(l.parent)} › ` : l.group ? `${l.group} › ` : '';
     return {
       label: `${prefix}${l.name}`,
       value: l.total,
-      color: PALETTE[idx % PALETTE.length],
+      color: pal[idx % pal.length],
     };
   });
 
   $('#drillTitle').textContent = meta.title;
   $('#drillSub').textContent = `共 ${rows.length} 個項目（已填寫 ${filledCount} 項）｜${R.H} 個月合計 ${fmt(meta.total)}`;
   $('#drillBody').innerHTML = donutChart(slices, meta.center, fmt(meta.total));
+  $('#drillModal').classList.remove('hidden');
+}
+
+function openOpNeedDrill(R) {
+  $('#drillTitle').textContent = '最高墊付週轉金（來源明細）';
+  if (R.opNeed <= 0 || R.opPeakIdx < 0) {
+    $('#drillSub').textContent = '預估期間內每月累計營運收支皆為正數，不需要額外墊付週轉金。';
+    $('#drillBody').innerHTML = `<div class="banner good" style="margin-top:0">✓ 從第 1 個月起累計營運收入皆大於支出，所需墊付週轉金為 0。</div>`;
+    $('#drillModal').classList.remove('hidden');
+    return;
+  }
+  const idx = R.opPeakIdx;
+  const peakLabel = R.ms[idx]?.label ?? '';
+  const sumTo = arr => arr.slice(0, idx + 1).reduce((a, b) => a + b, 0);
+  const inItems = R.lines.filter(l => l.kind === 'rev').map(l => ({ name: l.name, val: sumTo(l.series) })).filter(x => x.val > 0);
+  const outItems = R.lines.filter(l => l.kind === 'cost' || l.kind === 'exp').map(l => {
+    const pfx = l.parent ? `${costParentLabel(l.parent)} › ` : l.group ? `${l.group} › ` : '';
+    return { name: `${pfx}${l.name}`, kind: l.kind === 'cost' ? '成本' : '公司費用', val: sumTo(l.series) };
+  }).filter(x => x.val > 0).sort((a, b) => b.val - a.val);
+
+  const totInTo = inItems.reduce((a, b) => a + b.val, 0);
+  const totOutTo = outItems.reduce((a, b) => a + b.val, 0);
+
+  $('#drillSub').textContent = `在 ${peakLabel} 時因「先墊付成本／費用、後收款」，累計營運現金流達到最低點，最多需先墊付 ${fmt(R.opNeed)}。`;
+  $('#drillBody').innerHTML = `
+    <div class="banner info" style="margin:0 0 14px">
+      計算公式（截至 <b>${peakLabel}</b>）：累計營運收入 <b>${fmt(totInTo)}</b> − 累計營運支出 <b>${fmt(totOutTo)}</b> ＝ <b class="neg">-${fmt(R.opNeed)}</b>（需先墊付 <b>${fmt(R.opNeed)}</b>）
+    </div>
+    <h4 style="margin:0 0 6px;font-size:13px;color:var(--muted)">＋ 截至 ${peakLabel} 已收到的營運收入（合計 ${fmt(totInTo)}）</h4>
+    <table class="clean-list" style="margin-bottom:14px">
+      ${inItems.map(x => `<tr><td>${esc(x.name)}</td><td><b class="pos">+${fmt(x.val)}</b></td></tr>`).join('') || '<tr><td class="sub-txt">此時段尚無收到款項</td><td>0</td></tr>'}
+    </table>
+    <h4 style="margin:0 0 6px;font-size:13px;color:var(--muted)">− 截至 ${peakLabel} 需先支付的營運支出（合計 ${fmt(totOutTo)}）</h4>
+    <table class="clean-list">
+      ${outItems.map(x => `<tr><td>${esc(x.name)} <span class="badge" style="margin-left:4px">${x.kind}</span></td><td><b class="neg">-${fmt(x.val)}</b></td></tr>`).join('')}
+    </table>`;
+  $('#drillModal').classList.remove('hidden');
+}
+
+function openRemainDrill(R) {
+  const remain = R.cash0 - R.totCap - R.opNeed;
+  $('#drillTitle').textContent = '剩餘可自由動用資金（計算公式）';
+  $('#drillSub').textContent = '從現有現金中扣除「一次性資本支出」與「期間內最高需墊付的營運週轉金」後的可用餘額。';
+  $('#drillBody').innerHTML = `
+    <table class="clean-list">
+      <tr><td>現有現金總計</td><td><b>${fmt(R.cash0)}</b></td></tr>
+      <tr><td>− 資本支出（一次性投入）</td><td><b class="neg">-${fmt(R.totCap)}</b></td></tr>
+      <tr><td>− 最高墊付週轉金（${R.opPeakIdx >= 0 ? R.ms[R.opPeakIdx].label + ' 最大墊付' : '無需墊付'}）</td><td><b class="neg">-${fmt(R.opNeed)}</b></td></tr>
+      <tr><td><b>＝ 剩餘可自由動用資金</b></td><td><b class="${remain < 0 ? 'neg' : 'pos'}">${fmt(remain)}</b></td></tr>
+    </table>`;
   $('#drillModal').classList.remove('hidden');
 }
 
@@ -1041,11 +1095,12 @@ function renderCash(R) {
   else verdict = `<div class="banner good">✓ 預估期間內現金充裕，最低水位為 <b>${fmt(minV)}</b>（${R.ms[R.close.indexOf(minV)].label}）。</div>`;
 
   const kindRows = [
-    ['收入（應收）', R.totIn, '#38bdf8'],
-    ['支出成本', R.totCost, '#f0c451'],
-    ['公司費用', R.totExp, '#d9a7b0'],
-    ['資本支出', R.totCap, '#9bb8a3'],
+    ['收入（應收）', R.totIn, '#38bdf8', 'rev'],
+    ['支出成本', R.totCost, '#f0c451', 'cost'],
+    ['公司費用', R.totExp, '#d9a7b0', 'exp'],
+    ['資本支出', R.totCap, '#9bb8a3', 'cap'],
   ];
+  const peakHint = R.opNeed > 0 && R.opPeakIdx >= 0 ? `（${R.ms[R.opPeakIdx].label} 需先墊付）` : '（期間無需墊付）';
   const detail = R.lines.filter(l => l.total).sort((a, b) => b.total - a.total);
   const kindBadge = {
     rev: '<span class="badge ok" style="margin-left:6px">收入</span>',
@@ -1058,12 +1113,12 @@ function renderCash(R) {
     <div class="bento-2">
       <div class="card-apple">
         <h3>現有現金運用分配</h3>
-        <p class="desc">將現有資金分為一次性資本投入、營運週轉金與可自由動用的安全緩衝。</p>
+        <p class="desc">點擊下方任一項目，即可展開計算公式與對應的收支來源明細。</p>
         <div class="storage-bar">${seg(cap, '#9bb8a3')}${seg(need, '#f0c451')}${seg(Math.max(0, remain), '#10b981')}</div>
         <table class="clean-list">
-          <tr><td><span class="dot" style="background:#9bb8a3"></span>資本支出（設備、裝潢、籌備…）</td><td><b>${fmt(cap)}</b></td><td class="sub-txt">${pct(cap)}</td></tr>
-          <tr><td><span class="dot" style="background:#f0c451"></span>營運週轉金（累計最大營運缺口）</td><td><b>${fmt(need)}</b></td><td class="sub-txt">${pct(need)}</td></tr>
-          <tr><td><span class="dot" style="background:${remain >= 0 ? '#10b981' : '#e11d48'}"></span>${remain >= 0 ? '剩餘可自由動用' : '資金不足（需補足）'}</td><td><b class="${remain < 0 ? 'neg' : 'pos'}">${fmt(remain)}</b></td><td class="sub-txt">${pct(remain)}</td></tr>
+          <tr class="drill-row" data-drill="cap" title="點擊查看資本支出細項"><td><span class="dot" style="background:#9bb8a3"></span>資本支出（設備、裝潢、籌備…）</td><td><b>${fmt(cap)}</b></td><td class="sub-txt">${pct(cap)}</td></tr>
+          <tr class="drill-row" data-drill="opneed" title="點擊查看為什麼需要這筆墊付週轉金"><td><span class="dot" style="background:#f0c451"></span>最高墊付週轉金${peakHint}</td><td><b>${fmt(need)}</b></td><td class="sub-txt">${pct(need)}</td></tr>
+          <tr class="drill-row" data-drill="remain" title="點擊查看計算公式"><td><span class="dot" style="background:${remain >= 0 ? '#10b981' : '#e11d48'}"></span>${remain >= 0 ? '剩餘可自由動用' : '資金不足（需補足）'}</td><td><b class="${remain < 0 ? 'neg' : 'pos'}">${fmt(remain)}</b></td><td class="sub-txt">${pct(remain)}</td></tr>
           <tr><td><b>現有現金總計</b></td><td><b>${isBlank(state.cash) ? '未填寫' : fmt(cash)}</b></td><td class="sub-txt">${cash > 0 ? '100%' : '—'}</td></tr>
         </table>
         ${verdict}
@@ -1086,8 +1141,9 @@ function renderCash(R) {
     <div class="bento-2">
       <div class="card-apple">
         <h3>各類別期間合計</h3>
+        <p class="desc">點擊任一類別可展開所有細項與圓餅圖佔比。</p>
         <table class="clean-list">
-          ${kindRows.map(([n, v, c]) => `<tr><td><span class="dot" style="background:${c}"></span>${n}</td><td><b>${fmt(v)}</b></td><td class="sub-txt">月均 ${fmt(v / R.H)}</td></tr>`).join('')}
+          ${kindRows.map(([n, v, c, d]) => `<tr class="drill-row" data-drill="${d}" title="點擊查看所有細項"><td><span class="dot" style="background:${c}"></span>${n}</td><td><b>${fmt(v)}</b></td><td class="sub-txt">月均 ${fmt(v / R.H)}</td></tr>`).join('')}
           <tr><td><b>期間淨現金流</b></td><td><b class="${R.totIn - R.totOut < 0 ? 'neg' : 'pos'}">${fmt(R.totIn - R.totOut, true)}</b></td><td class="sub-txt">月均 ${fmt((R.totIn - R.totOut) / R.H, true)}</td></tr>
         </table>
       </div>
