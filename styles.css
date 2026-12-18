@@ -395,7 +395,74 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
+.ai-diag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(135deg, #38bdf8 0%, #6366f1 55%, #a855f7 100%);
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.28);
+  white-space: nowrap;
+}
+.ai-diag-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.36);
+}
+.ai-diag-btn:active { transform: translateY(0); }
+
+/* AI CFO Diagnosis Report inside Modal */
+.diag-score {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f3f6fb 0%, #eef2f9 100%);
+  border: 1px solid rgba(99, 102, 241, 0.16);
+  margin-bottom: 16px;
+}
+.diag-grade {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  flex-shrink: 0;
+}
+.diag-grade.A { background: linear-gradient(135deg, #10b981, #059669); }
+.diag-grade.B { background: linear-gradient(135deg, #38bdf8, #0284c7); }
+.diag-grade.C { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.diag-grade.D { background: linear-gradient(135deg, #ef4444, #dc2626); }
+.diag-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 15px;
+  margin-bottom: 11px;
+  background: #ffffff;
+}
+.diag-card.bad { border-left: 4px solid #ef4444; background: #fffafb; }
+.diag-card.warn { border-left: 4px solid #eab308; background: #fffdf5; }
+.diag-card.good { border-left: 4px solid #10b981; background: #f7fdf9; }
+.diag-card h4 { margin: 0 0 5px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.diag-card p { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
+.diag-actions {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: #f5f7fb;
+  border: 1px solid rgba(0, 113, 227, 0.14);
+}
+.diag-actions h4 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #0284c7; }
+.diag-actions ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
 .head-pill {
   display: inline-flex;
   align-items: center;

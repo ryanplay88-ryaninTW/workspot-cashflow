@@ -1611,6 +1611,222 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeExpenseDrill();
 });
 
+/* ---------------- 12 個月實戰範例試算 ---------------- */
+function sampleScenario() {
+  const C = (name, mode, value, delay = 0) => ({ id: nid('c'), name, mode, value, delay });
+  const E = (name, amount, group = '', everyN = 1, start = 1) => ({ id: nid('e'), name, group, amount, everyN, start });
+  const K = (name, amount, month = 1) => ({ id: nid('k'), name, amount, month });
+  return {
+    company: state.company || '公司名稱',
+    cash: 2500000,
+    startYM: state.startYM || nextMonthYM(),
+    horizon: 12,
+    unit: '萬',
+    heroTheme: currentHeroTheme(),
+    revenues: [
+      {
+        id: nid('r'), name: '商品收入（兩檔聯名）', amount: 1000000, unitLabel: '專案', everyN: -1, start: 4, delay: 1,
+        audiences: ['一般民眾'], revDashed: false, costDashed: false,
+        installments: [
+          { id: nid('i'), invMonth: 3, payMonth: 4, amount: 300000 },
+          { id: nid('i'), invMonth: 4, payMonth: 5, amount: 700000 },
+          { id: nid('i'), invMonth: 9, payMonth: 10, amount: 360000 },
+          { id: nid('i'), invMonth: 10, payMonth: 11, amount: 840000 },
+        ],
+        costs: [
+          C('商品設計', 'pct', 15), C('商品製作', 'pct', 15), C('發行通路抽成', 'pct', 25),
+          C('行銷廠商抽成', 'pct', 5), C('行銷費用', 'pct', 15),
+        ],
+      },
+      {
+        id: nid('r'), name: '占卜服務', amount: 90000, unitLabel: '月', everyN: 1, start: 1, delay: 0,
+        audiences: ['一般民眾'], revDashed: false, costDashed: true,
+        costs: [C('占卜工具', 'monthly', 5000), C('場地租金（非工作室的特約場地）', 'monthly', 10000)],
+      },
+      {
+        id: nid('r'), name: '占卜教學', amount: 80000, unitLabel: '期', everyN: 3, start: 3, delay: 0,
+        audiences: ['一般民眾', '在業人士'], revDashed: false, costDashed: true,
+        costs: [C('占卜工具', 'per', 5000), C('講義印製', 'per', 7000), C('場地租金（非工作室的特約場地）', 'per', 8000)],
+      },
+      {
+        id: nid('r'), name: '宮廟服務', amount: 30000, unitLabel: '月', everyN: 1, start: 1, delay: 0,
+        audiences: ['在業人士', '在業人士'], revDashed: false, costDashed: true,
+        costs: [C('供奉費', 'pct', 25)],
+      },
+      {
+        id: nid('r'), name: '自媒體經營', amount: 40000, unitLabel: '月', everyN: 1, start: 7, delay: 0,
+        audiences: ['一般民眾'], revDashed: true, costDashed: true,
+        costs: [C('剪輯外包 or AI工具', 'monthly', 15000)],
+      },
+    ],
+    expenses: [
+      E('租金', 35000), E('人事薪資', 100000),
+      E('交通', 4000, '公司一般管銷'), E('餐費', 5000, '公司一般管銷'), E('行政雜費', 4000, '公司一般管銷'),
+      E('交際', 5000, '公司一般管銷'), E('水電', 4000, '公司一般管銷'), E('網路 / 電話', 3000, '公司一般管銷'),
+      E('資訊設備（AI工具）', 5000), E('公司廣告（IG/FB）', 20000), E('供俸費用（廟宇捐款）', 5000),
+      E('營業稅', 20000, '稅金', 2, 2), E('營所稅', 0, '稅金', 12, 12), E('會計師', 3000, '稅金'),
+    ],
+    capex: [
+      K('設備', 150000, 1), K('裝潢', 350000, 1),
+      K('公司成立前置籌備雜支', 100000, 1), K('其他（安神神桌）', 50000, 1),
+    ],
+    overrides: {},
+  };
+}
+
+/* ---------------- AI 老闆＋CFO 一鍵財務診斷 ---------------- */
+function openAiDiagnosis() {
+  const R = lastResult || compute();
+  const H = R.H;
+  const opOut = R.totCost + R.totExp;
+  const opNet = R.totIn - opOut;
+  const gross = R.totIn - R.totCost;
+  const avgGross = gross / H;
+  const avgExp = R.totExp / H;
+  const minCash = Math.min(...R.close);
+  const minIdx = R.close.indexOf(minCash);
+  const blanks = countBlank();
+
+  // 掃描所有業務線毛利
+  const biz = state.revenues.map(r => {
+    const rev = R.lines.find(l => l.key === 'rev:' + r.id)?.total || 0;
+    const cost = R.lines.filter(l => l.kind === 'cost' && l.parentId === r.id).reduce((a, l) => a + l.total, 0);
+    const margin = rev - cost;
+    const rate = rev > 0 ? (margin / rev) * 100 : null;
+    return { name: r.name, rev, cost, margin, rate };
+  });
+  const losers = biz.filter(b => b.rev > 0 && b.margin < 0);
+  const stars = biz.filter(b => b.rev > 0 && b.margin > 0).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0));
+
+  // 健康評級
+  let grade = 'A', summary = '財務結構健康：營業淨利為正，且預估期間內現金安全水位充裕。';
+  if (minCash < 0 && !isBlank(state.cash)) {
+    grade = 'D';
+    summary = `現金斷鏈警報：依目前預估，現金將於 ${R.ms[minIdx]?.label} 跌破零點（最低 ${fmt(minCash)}），必須立即調整結構或備妥週轉金。`;
+  } else if (opNet < 0 || losers.length > 0) {
+    grade = 'C';
+    summary = opNet < 0
+      ? `營運呈現虧損（營業淨額 ${fmt(opNet, true)}）：目前收入毛利尚不足以完全覆蓋每月固定費用，需優化成本結構或拉高高毛利業務。`
+      : `整體營業雖為正（${fmt(opNet, true)}），但偵測到虧損業務線，建議先止血再放大。`;
+  } else if (isBlank(state.cash) || blanks > 10 || (R.cash0 > 0 && minCash < avgExp * 3)) {
+    grade = 'B';
+    summary = isBlank(state.cash)
+      ? `營業結構正向（營業淨額 ${fmt(opNet, true)}），但尚未填寫「現有現金」，填入後即可完整評估安全水位。`
+      : `營業結構正向，但最低現金水位（${fmt(minCash)}）略緊，建議保留至少 3 個月固定費用作為安全墊。`;
+  }
+
+  // 三大關鍵真相卡片
+  const truths = [];
+  // 1. 固定管銷 vs 毛利體檢
+  if (R.totExp === 0) {
+    truths.push({
+      cls: 'warn',
+      title: '真相 ①｜公司固定費用尚未填寫（小心低估燒錢速度）',
+      body: `目前「支出公司費用」合計為 0。建議至少先填入<b>租金、人事薪資、管銷與廣告</b>，才能算出真實的每月損益兩平門檻（目前月均毛利為 <b>${fmt(avgGross)}</b>）。`,
+    });
+  } else if (avgGross < avgExp) {
+    truths.push({
+      cls: 'bad',
+      title: `真相 ①｜每月固定費用（${fmt(avgExp)}）高於月均毛利（${fmt(avgGross)}）`,
+      body: `平均每個月光維持營運就會倒貼 <b>${fmt(avgExp - avgGross)}</b>，${H} 個月累計營業淨額為 <b class="neg">${fmt(opNet, true)}</b>。必須把月固定費用壓低或拉高高毛利業務收入，才能轉虧為盈。`,
+    });
+  } else {
+    truths.push({
+      cls: 'good',
+      title: `真相 ①｜業務毛利（月均 ${fmt(avgGross)}）已足以覆蓋固定費用（月均 ${fmt(avgExp)}）`,
+      body: `平均每月可穩定產生 <b>${fmt(avgGross - avgExp, true)}</b> 營業淨利，${H} 個月營業淨額達 <b class="pos">${fmt(opNet, true)}</b>（淨利率 ${R.totIn > 0 ? Math.round((opNet / R.totIn) * 100) : 0}%）。`,
+    });
+  }
+
+  // 2. 現金流與墊付風險
+  if (isBlank(state.cash)) {
+    truths.push({
+      cls: 'warn',
+      title: '真相 ②｜尚未設定「現有現金」，無法判斷是否會斷鏈',
+      body: R.opNeed > 0 && R.opPeakIdx >= 0
+        ? `光是收付款時間差，系統就偵測到 <b>${R.ms[R.opPeakIdx].label}</b> 最多需先墊付 <b>${fmt(R.opNeed)}</b>（另加資本支出 ${fmt(R.totCap)}），建議至少準備 <b>${fmt(R.opNeed + R.totCap + avgExp * 3)}</b> 以上起手資金。`
+        : `請在上方「現有現金」填入目前手頭資金，系統會立即算出最低水位與零收入可撐月數。`,
+    });
+  } else if (minCash < 0) {
+    truths.push({
+      cls: 'bad',
+      title: `真相 ②｜現金將於 ${R.ms[minIdx]?.label} 見底（缺口 ${fmt(-minCash)}）`,
+      body: `扣除資本支出 ${fmt(R.totCap)} 與 ${R.opPeakIdx >= 0 ? R.ms[R.opPeakIdx].label + ' 最高墊付 ' + fmt(R.opNeed) : '營運支出'} 後，現有現金 ${fmt(R.cash0)} 不足以撐過低谷，至少需再補足 <b>${fmt(-minCash + avgExp * 2)}</b> 週轉金。`,
+    });
+  } else if (R.opNeed > 0 && R.opPeakIdx >= 0) {
+    truths.push({
+      cls: R.opNeed > R.cash0 * 0.4 ? 'warn' : 'good',
+      title: `真相 ②｜${R.ms[R.opPeakIdx].label} 出現最大墊付波谷（需先墊 ${fmt(R.opNeed)}）`,
+      body: `期間最低現金水位為 <b>${fmt(minCash)}</b>（${R.ms[minIdx]?.label}），不會斷鏈。但若能把專案改成「預購／分期先收訂金」，就能大幅減少墊付壓力。`,
+    });
+  } else {
+    truths.push({
+      cls: 'good',
+      title: `真相 ②｜現金流非常穩健，最低水位維持在 ${fmt(minCash)}`,
+      body: `預估期間內沒有出現營運墊付缺口，手頭資金具備良好的擴張與抗風險緩衝。`,
+    });
+  }
+
+  // 3. 業務線地雷與金雞母
+  if (losers.length) {
+    const lStr = losers.map(b => `<b>${esc(b.name)}</b>（毛利 <span class="neg">${fmt(b.margin, true)}</span>，毛利率 ${b.rate.toFixed(0)}%）`).join('、');
+    const starStr = stars[0] ? `相對地，<b>${esc(stars[0].name)}</b>毛利率高達 <b>${stars[0].rate.toFixed(0)}%</b>，才是真正的獲利主力。` : '';
+    truths.push({
+      cls: 'bad',
+      title: `真相 ③｜偵測到 ${losers.length} 條虧損業務線（賣越多虧越多！）`,
+      body: `${lStr} 目前成本超過收入。${starStr}`,
+    });
+  } else if (stars.length) {
+    const top = stars[0];
+    truths.push({
+      cls: 'good',
+      title: `真相 ③｜獲利金雞母是「${esc(top.name)}」（毛利率 ${top.rate.toFixed(0)}%）`,
+      body: `期間貢獻 <b>${fmt(top.margin)}</b> 毛利。建議優先把行銷預算與時間資源往高毛利服務／教學傾斜，放大整體淨利。`,
+    });
+  } else {
+    truths.push({
+      cls: 'warn',
+      title: '真相 ③｜尚無足夠業務線收入數據',
+      body: '請先在「營運架構圖」填寫各業務線預估收入與成本，AI 將自動幫你找出最賺錢與最燒錢的項目。',
+    });
+  }
+
+  // 具體破局行動建議
+  const tips = [];
+  if (losers.length) tips.push(`立即調整 <b>${esc(losers[0].name)}</b> 的抽成與行銷比例，將總成本壓回 <b>75% 以內</b>（每檔至少留 25% 毛利）再啟動。`);
+  if (R.opNeed > 0) tips.push(`針對大型專案改用「<b>分期開發票／預購先收 30～50% 訂金</b>」，把 ${R.ms[R.opPeakIdx]?.label ?? ''} 的墊付缺口（${fmt(R.opNeed)}）降到最低。`);
+  if (avgExp > avgGross && R.totExp > 0) tips.push(`前半年優先控管固定費用，若能每月省下 <b>${fmt(avgExp - avgGross)}</b>（如縮小租金或改外包分潤），就能馬上達成月月損益兩平。`);
+  if (stars[0]) tips.push(`放大高毛利的 <b>${esc(stars[0].name)}</b>（毛利率 ${stars[0].rate.toFixed(0)}%），例如增加開班頻率、推出套組或線上錄播課。`);
+  if (blanks > 0) tips.push(`尚有 <b>${blanks} 個虛線預估欄位</b>未填寫（如租金、薪資、稅金），補齊後可再點一次「AI 一鍵診斷」取得更精準的 CFO 建議。`);
+
+  $('#drillTitle').textContent = '✨ AI 老闆＋CFO 財務健檢報告';
+  $('#drillSub').textContent = `根據你目前填寫的 ${H} 個月營運架構與現金流即時運算`;
+  $('#drillBody').innerHTML = `
+    <div class="diag-score">
+      <div class="diag-grade ${grade}">${grade}</div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);font-weight:600">綜合財務健康評級</div>
+        <div style="font-size:13.5px;font-weight:600;color:var(--ink);margin-top:2px;line-height:1.45">${summary}</div>
+      </div>
+    </div>
+    ${truths.map(t => `<div class="diag-card ${t.cls}"><h4>${t.title}</h4><p>${t.body}</p></div>`).join('')}
+    <div class="diag-actions">
+      <h4>💡 老闆破局行動建議</h4>
+      <ul>${tips.map(t => `<li>${t}</li>`).join('')}</ul>
+    </div>`;
+  $('#drillModal').classList.remove('hidden');
+}
+
+$('#btnSample')?.addEventListener('click', () => {
+  if (!confirm('要載入「12 個月完整實戰範例試算」嗎？（會取代目前畫面數值，之後仍可隨時修改或按重設）')) return;
+  state = sampleScenario();
+  openDrawers.clear();
+  save();
+  renderAll();
+});
+
+$('#btnAiDiag')?.addEventListener('click', openAiDiagnosis);
+
 $('#btnCsv').addEventListener('click', exportCSV);
 $('#btnPrint').addEventListener('click', () => {
   const R = compute();
