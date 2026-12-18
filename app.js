@@ -160,9 +160,18 @@ function compute() {
     const amt = num(r.amount);
     const s = zero();
     let occ = 0;
+    const revKey = 'rev:' + r.id;
+    const revOv = state.overrides[revKey] || {};
+    const revOvIdx = new Set();
     for (let m = 1; m <= H; m++) if (occurs(m, r.everyN, r.start)) { occ++; place(s, m + num(r.delay), amt, 'in'); }
-    lines.push({ key: 'rev:' + r.id, kind: 'rev', name: r.name, series: s });
-    info['rev:' + r.id] = { occ };
+    ms.forEach((mo, i) => {
+      if (revOv[mo.ym] !== undefined) {
+        s[i] = revOv[mo.ym];
+        revOvIdx.add(i);
+      }
+    });
+    lines.push({ key: revKey, kind: 'rev', name: r.name, series: s, ov: revOvIdx });
+    info[revKey] = { occ };
 
     let pctSum = 0;
     r.costs.forEach(c => {
@@ -172,15 +181,31 @@ function compute() {
       if (c.mode === 'pct') pctSum += v;
       for (let m = 1; m <= H; m++) {
         let a = 0;
-        if (c.mode === 'monthly') { if (m >= r.start) a = v; }
-        else if (c.mode === 'once') { if (m === r.start) a = v; }
-        else if (occurs(m, r.everyN, r.start)) a = per;
+        if (c.mode === 'monthly') {
+          if (m >= r.start) a = v;
+        } else if (c.mode === 'once') {
+          if (m === r.start) a = v;
+        } else if (occurs(m, r.everyN, r.start)) {
+          // 若該次收入在月表中被手動覆寫，改由下方覆寫邏輯計算對應成本
+          const revMonthIdx = m + num(r.delay) - 1;
+          if (!revOvIdx.has(revMonthIdx)) a = per;
+        }
         place(cs, m + num(c.delay), a, 'out');
+      }
+      // 月表手動新增／修改收入時，% 收入與「每次發生」成本自動連動計算
+      if (c.mode === 'pct' || c.mode === 'per') {
+        revOvIdx.forEach(i => {
+          const ovAmt = s[i];
+          if (ovAmt > 0) {
+            const addAmt = c.mode === 'pct' ? ovAmt * v / 100 : v;
+            place(cs, i + 1 + num(c.delay), addAmt, 'out');
+          }
+        });
       }
       lines.push({ key: 'cost:' + c.id, kind: 'cost', name: c.name, parent: r.name, parentId: r.id, series: cs });
       info['cost:' + c.id] = { per, mode: c.mode };
     });
-    info['rev:' + r.id].pctSum = pctSum;
+    info[revKey].pctSum = pctSum;
   });
 
   state.expenses.forEach(e => {
@@ -196,6 +221,7 @@ function compute() {
   });
 
   lines.forEach(l => {
+    if (l.kind === 'rev') return; // 收入覆寫已於上方套用
     const ov = state.overrides[l.key];
     l.ov = new Set();
     if (!ov) return;
@@ -535,7 +561,7 @@ function updateCalcs(R) {
         el.textContent = '待填預估';
         el.className = 'eq-badge empty';
       } else {
-        el.textContent = isOnce ? `單次 ${fmt(line.total)}` : `月均 ${fmt(line.total / H)}`;
+        el.textContent = isOnce ? `合計 ${fmt(line.total)}` : `月均 ${fmt(line.total / H)}`;
         el.className = 'eq-badge';
       }
     }
