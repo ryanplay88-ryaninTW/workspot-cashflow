@@ -42,7 +42,7 @@ function defaults() {
     startYM: nextMonthYM(),
     horizon: 12,
     unit: '萬',
-    heroTheme: 'glass',
+    heroTheme: 'dew',
     revenues: [
       {
         id: nid('r'), name: '商品收入', amount: 1000000, unitLabel: '專案', everyN: 0, start: 1, delay: 1,
@@ -271,7 +271,7 @@ function countBlank() {
 /* ---------------- SVG 連接線（Apple Keynote 風格流向線） ---------------- */
 function svgConnector(dir, count, dashed) {
   const dash = dashed ? 'stroke-dasharray="4 3.5"' : '';
-  const col = dir === 'right' ? 'rgba(0, 113, 227, 0.48)' : 'rgba(255, 45, 85, 0.45)';
+  const col = dir === 'right' ? 'rgba(117, 146, 173, 0.65)' : 'rgba(207, 163, 76, 0.65)';
   const stroke = `stroke="${col}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
   const arrowR = y => `<path d="M30,${y - 4.5} L36,${y} L30,${y + 4.5}" ${stroke}/>`;
   const arrowL = y => `<path d="M8,${y - 4.5} L2,${y} L8,${y + 4.5}" ${stroke}/>`;
@@ -677,9 +677,9 @@ function renderKPIs(R) {
 
   const endEl = $('#heroEndCash');
   if (endEl) {
-    const isGlass = (state.heroTheme || 'glass') === 'glass';
+    const isLight = currentHeroTheme() === 'dew';
     endEl.textContent = fmt(end);
-    endEl.style.color = end < 0 ? (isGlass ? '#d70015' : '#ffb4a9') : (isGlass ? '#1d1d1f' : '#ffffff');
+    endEl.style.color = end < 0 ? (isLight ? '#d70015' : '#ffe4e6') : (isLight ? '#1d1d1f' : '#ffffff');
   }
   const sub = $('#cashSub');
   if (sub) {
@@ -695,27 +695,30 @@ function renderKPIs(R) {
   renderHeroTrend(R);
 }
 
-/* 左側互動面積折線圖：支援「單月／累計」切換、圖例點選開關、滑鼠動態檢視 */
+const VALID_THEMES = new Set(['dew', 'sage', 'mist', 'oat', 'rose', 'lavender']);
+const currentHeroTheme = () => (VALID_THEMES.has(state.heroTheme) ? state.heroTheme : 'dew');
+
+/* 左側互動面積折線圖：藍＝收入、黃＝支出、綠＝存款餘額 */
 function renderHeroTrend(R) {
   const legEl = $('#heroLegend');
   const wrap = $('#heroChartWrap');
   if (!legEl || !wrap) return;
 
-  const isGlass = (state.heroTheme || 'glass') === 'glass';
+  const isLight = currentHeroTheme() === 'dew';
   const pfx = heroMode === 'monthly' ? '單月' : '累計';
   const cumSum = arr => { let s = 0; return arr.map(v => (s += v)); };
   const opOutS = R.costS.map((v, i) => v + R.expS[i]);
 
-  const seriesList = isGlass ? [
-    { key: 'in', label: `${pfx}營業總收入`, color: '#007aff', g0: 'rgba(0, 122, 255, 0.20)', g1: 'rgba(0, 122, 255, 0.00)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
-    { key: 'out', label: `${pfx}營業總支出`, color: '#ff6b6b', g0: 'rgba(255, 107, 107, 0.16)', g1: 'rgba(255, 107, 107, 0.00)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
-    { key: 'net', label: `${pfx}營業淨收`, color: '#10b981', g0: null, g1: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
-    { key: 'cash', label: '存款餘額（期末）', color: '#5856d6', g0: null, g1: null, data: R.close },
+  const seriesList = isLight ? [
+    { key: 'in', label: `${pfx}營業總收入`, color: '#2563eb', g0: 'rgba(37, 99, 235, 0.18)', g1: 'rgba(37, 99, 235, 0.00)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#eab308', g0: 'rgba(234, 179, 8, 0.22)', g1: 'rgba(234, 179, 8, 0.00)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'net', label: `${pfx}營業淨收`, color: '#475569', g0: null, g1: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
+    { key: 'cash', label: '存款餘額（期末）', color: '#10b981', g0: null, g1: null, data: R.close },
   ] : [
-    { key: 'in', label: `${pfx}營業總收入`, color: '#4ade80', g0: 'rgba(74, 222, 128, 0.30)', g1: 'rgba(74, 222, 128, 0.00)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
-    { key: 'out', label: `${pfx}營業總支出`, color: '#fda4af', g0: 'rgba(253, 164, 175, 0.24)', g1: 'rgba(253, 164, 175, 0.00)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'in', label: `${pfx}營業總收入`, color: '#93c5fd', g0: 'rgba(147, 197, 253, 0.28)', g1: 'rgba(147, 197, 253, 0.00)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#fde047', g0: 'rgba(253, 224, 71, 0.24)', g1: 'rgba(253, 224, 71, 0.00)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
     { key: 'net', label: `${pfx}營業淨收`, color: '#ffffff', g0: null, g1: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
-    { key: 'cash', label: '存款餘額（期末）', color: '#67e8f9', g0: null, g1: null, data: R.close },
+    { key: 'cash', label: '存款餘額（期末）', color: '#6ee7b7', g0: null, g1: null, data: R.close },
   ];
 
   legEl.innerHTML = seriesList.map(s => `
@@ -738,10 +741,10 @@ function renderHeroTrend(R) {
   const y0 = Math.min(H - B, Math.max(T, y(0)));
   const every = R.H > 18 ? 3 : R.H > 12 ? 2 : 1;
 
-  const gridZero = isGlass ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.30)';
-  const gridLine = isGlass ? 'rgba(0,0,0,0.055)' : 'rgba(255,255,255,0.12)';
-  const guideStroke = isGlass ? 'rgba(0,122,255,0.40)' : 'rgba(255,255,255,0.55)';
-  const dotFill = isGlass ? '#ffffff' : 'rgba(20, 22, 32, 0.85)';
+  const gridZero = isLight ? 'rgba(44, 82, 112, 0.22)' : 'rgba(255,255,255,0.32)';
+  const gridLine = isLight ? 'rgba(44, 82, 112, 0.08)' : 'rgba(255,255,255,0.14)';
+  const guideStroke = isLight ? 'rgba(37, 99, 235, 0.42)' : 'rgba(255,255,255,0.58)';
+  const dotFill = isLight ? '#ffffff' : 'rgba(40, 44, 52, 0.72)';
 
   const defs = activeSeries.filter(s => s.g0).map(s => `
     <linearGradient id="hg_${s.key}" x1="0" y1="0" x2="0" y2="1">
@@ -1163,7 +1166,7 @@ function syncStatic() {
   if (cashEl && document.activeElement !== cashEl) cashEl.value = toDisplayInput(state.cash);
   $$('[data-unit-label]').forEach(el => { el.textContent = state.unit === '萬' ? '萬元' : '元'; });
   $$('.unit-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
-  const theme = state.heroTheme || 'glass';
+  const theme = currentHeroTheme();
   const banner = $('.hero-banner');
   if (banner) banner.dataset.theme = theme;
   $$('[data-htheme]').forEach(b => b.classList.toggle('active', b.dataset.htheme === theme));
