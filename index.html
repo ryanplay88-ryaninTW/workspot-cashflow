@@ -69,38 +69,60 @@
   </header>
 
   <div class="page">
-    <section class="hero-panel" aria-label="營運總覽儀表板">
-      <div class="hero-top">
-        <div class="hero-cash">
-          <div class="hero-cash-top">
-            <label for="cashInput" class="hero-label">現有現金</label>
-            <div class="period-pills">
-              <label class="pill-ctl" title="起始月份">
-                <span>起始</span>
-                <input type="month" data-bind="startYM" data-type="text" data-rerender>
-              </label>
-              <label class="pill-ctl" title="預估期間">
-                <select data-bind="horizon" data-type="int" data-rerender>
-                  <option value="6">6 個月</option>
-                  <option value="12">12 個月</option>
-                  <option value="18">18 個月</option>
-                  <option value="24">24 個月</option>
-                  <option value="36">36 個月</option>
-                </select>
-              </label>
+    <div class="hero-bar-head">
+      <h2 class="hero-section-title">營收趨勢</h2>
+      <div class="hero-bar-controls">
+        <label class="head-pill">
+          <span>起始</span>
+          <input type="month" data-bind="startYM" data-type="text" data-rerender>
+        </label>
+        <label class="head-pill">
+          <span>期間</span>
+          <select data-bind="horizon" data-type="int" data-rerender>
+            <option value="6">6 個月</option>
+            <option value="12">12 個月</option>
+            <option value="18">18 個月</option>
+            <option value="24">24 個月</option>
+            <option value="36">36 個月</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <section class="hero-banner" aria-label="營收趨勢儀表板">
+      <div class="hero-date-ribbon" id="heroDateRibbon">即時：—</div>
+
+      <div class="hero-grid">
+        <div class="hero-chart-col">
+          <div class="hero-chart-controls">
+            <div class="mode-toggle" role="group" aria-label="單月或累計">
+              <button type="button" class="mode-btn active" data-hmode="monthly">單月</button>
+              <button type="button" class="mode-btn" data-hmode="cum">累計</button>
             </div>
+            <div class="legend-toggles" id="heroLegend"></div>
           </div>
-          <div class="cash-input-wrap">
-            <input id="cashInput" type="number" min="0" step="any" data-money="cash" placeholder="請輸入現有現金">
-            <span class="cash-unit" data-unit-label>萬元</span>
-          </div>
-          <div class="hero-sub" id="cashSub">輸入目前手頭可運用資金，系統將自動計算未來水位</div>
+          <div class="hero-svg-wrap" id="heroChartWrap"></div>
         </div>
 
-        <div class="kpi-strip" id="kpis" aria-live="polite"></div>
-      </div>
+        <div class="hero-cards-col">
+          <div class="hero-cards" id="kpis" aria-live="polite"></div>
 
-      <div class="hero-trend" id="heroTrend" aria-label="每月收支長條趨勢圖"></div>
+          <div class="hero-cash-strip">
+            <div class="hero-cash-left">
+              <label for="cashInput">現有現金</label>
+              <div class="hero-cash-in">
+                <input id="cashInput" type="number" min="0" step="any" data-money="cash" placeholder="輸入金額">
+                <span data-unit-label>萬元</span>
+              </div>
+            </div>
+            <div class="hero-cash-right">
+              <span class="hc-k">期末預估現金</span>
+              <b class="hc-v" id="heroEndCash">—</b>
+              <small class="hc-s" id="cashSub"></small>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <main>

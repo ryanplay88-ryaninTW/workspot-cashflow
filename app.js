@@ -84,6 +84,9 @@ function defaults() {
 let state = load();
 let activeTab = 'structure';
 let diagramZoom = 'fit'; // 'fit' | 0.85 | 1
+let heroMode = 'monthly'; // 'monthly' | 'cum'
+const heroSeriesOn = { in: true, out: true, net: true, cash: false };
+let lastResult = null;
 const openDrawers = new Set();
 
 function load() {
@@ -586,118 +589,165 @@ function updateCalcs(R) {
   if (k) k.innerHTML = `合計 <b>${fmt(R.totCap)}</b>（一次性）`;
 }
 
-/* ---------------- Hero KPIs（大字＝目前輸入總數，小灰字＝月平均） ---------------- */
+/* ---------------- Hero 互動儀表板（藍紫主視覺＋動態點選圖表） ---------------- */
 function renderKPIs(R) {
+  lastResult = R;
   const H = R.H;
   const minV = Math.min(...R.close);
   const minI = R.close.indexOf(minV);
   const blanks = countBlank();
   const end = R.close[H - 1] ?? R.cash0;
-  const opNetTot = R.totIn - R.totCost - R.totExp; // 營業淨額 = 收入來源 - 支出成本 - 支出公司費用
+  const opOutTot = R.totCost + R.totExp;
+  const opNetTot = R.totIn - opOutTot; // 營業淨收 = 收入來源 - 支出成本 - 支出公司費用
 
+  const today = new Date();
+  const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const rib = $('#heroDateRibbon');
+  if (rib) rib.textContent = `即時：${dateStr}`;
+
+  const pctIn = R.totIn > 0 ? '100 %' : '0 %';
+  const pctOut = R.totIn > 0 ? `${Math.round((opOutTot / R.totIn) * 100)} %` : '—';
+  const pctNet = R.totIn > 0 ? `${Math.round((opNetTot / R.totIn) * 100)} %` : '—';
+
+  const bigNum = v => {
+    const a = Math.abs(v);
+    const sign = v < 0 ? '-' : '';
+    if (state.unit === '萬') return `${sign}${(a / 10000).toLocaleString('zh-TW', { maximumFractionDigits: 1 })} <small>萬 TWD</small>`;
+    return `${sign}${Math.round(a).toLocaleString('zh-TW')} <small>TWD</small>`;
+  };
+
+  $('#kpis').innerHTML = `
+    <div class="hcard wide">
+      <div class="hcard-head">
+        <span>營業淨收</span>
+        <span class="hcard-pct">${pctNet}</span>
+      </div>
+      <div class="hcard-val ${opNetTot < 0 ? 'neg-txt' : ''}">${bigNum(opNetTot)}</div>
+      <div class="hcard-sub">月平均 ${fmt(opNetTot / H, true)}｜收入來源 − 支出成本 − 支出公司費用</div>
+    </div>
+    <div class="hcard">
+      <div class="hcard-head">
+        <span>營業總收入</span>
+        <span class="hcard-pct">${pctIn}</span>
+      </div>
+      <div class="hcard-val">${bigNum(R.totIn)}</div>
+      <div class="hcard-sub">月平均 ${fmt(R.totIn / H)}（${H} 個月）</div>
+    </div>
+    <div class="hcard">
+      <div class="hcard-head">
+        <span>營業總支出</span>
+        <span class="hcard-pct">${pctOut}</span>
+      </div>
+      <div class="hcard-val">${bigNum(opOutTot)}</div>
+      <div class="hcard-sub">月平均 ${fmt(opOutTot / H)}｜成本 ${fmt(R.totCost)}・費用 ${fmt(R.totExp)}</div>
+    </div>`;
+
+  const endEl = $('#heroEndCash');
+  if (endEl) {
+    endEl.textContent = fmt(end);
+    endEl.style.color = end < 0 ? '#ffb4a9' : '#ffffff';
+  }
   const sub = $('#cashSub');
   if (sub) {
     if (isBlank(state.cash)) {
-      sub.textContent = '請填入現有現金，系統將即時換算未來每月水位';
-      sub.className = 'hero-sub';
+      sub.textContent = blanks ? `待填 ${blanks} 項預估` : '請填現有現金';
     } else if (minV < 0) {
-      sub.textContent = `⚠️ 預計 ${R.ms[minI]?.label} 現金水位最低（${fmt(minV)}），建議提前備妥週轉金`;
-      sub.className = 'hero-sub neg';
+      sub.textContent = `⚠️ ${R.ms[minI]?.label} 水位最低 ${fmt(minV)}`;
     } else {
-      sub.textContent = `✓ 未來 ${H} 個月最低水位 ${fmt(minV)}（${R.ms[minI]?.label}）`;
-      sub.className = 'hero-sub pos';
+      sub.textContent = `最低水位 ${fmt(minV)}｜資本 ${fmt(R.totCap)}`;
     }
   }
-
-  const cards = [
-    {
-      k: `總收入（${H} 個月）`,
-      v: fmt(R.totIn),
-      s: `月平均 ${fmt(R.totIn / H)}`,
-      cls: 'blue',
-      badge: '收入來源',
-    },
-    {
-      k: `總支出（${H} 個月）`,
-      v: fmt(R.totOut),
-      s: `月平均 ${fmt(R.totOut / H)}｜成本 ${fmt(R.totCost)}・費用 ${fmt(R.totExp)}・資本 ${fmt(R.totCap)}`,
-      badge: '全部應付',
-    },
-    {
-      k: '營業淨額',
-      v: fmt(opNetTot, true),
-      s: `月平均 ${fmt(opNetTot / H, true)}｜收入 − 成本 − 公司費用`,
-      cls: opNetTot >= 0 ? 'pos' : 'neg',
-      badge: opNetTot >= 0 ? '盈餘' : '虧損',
-      badgeCls: opNetTot >= 0 ? 'ok' : 'bad',
-    },
-    {
-      k: `期末預估現金（${R.ms[H - 1]?.label ?? ''}）`,
-      v: fmt(end),
-      s: blanks ? `月均淨流 ${fmt((R.totIn - R.totOut) / H, true)}｜待填 ${blanks} 項` : `月均淨流 ${fmt((R.totIn - R.totOut) / H, true)}｜全部已填`,
-      cls: end >= 0 ? 'pos' : 'neg',
-      badge: blanks ? `待填 ${blanks} 項` : '已完成',
-      badgeCls: blanks ? 'todo' : 'ok',
-    },
-  ];
-
-  $('#kpis').innerHTML = cards.map(c => `
-    <div class="kpi ${c.cls || ''}">
-      <div class="kpi-top">
-        <span class="k">${c.k}</span>
-        <span class="badge ${c.badgeCls || ''}">${c.badge}</span>
-      </div>
-      <div class="v">${c.v}</div>
-      <div class="s">${c.s}</div>
-    </div>`).join('');
 
   renderHeroTrend(R);
 }
 
-/* 上方深色儀表板：每月應收／應付長條＋現金水位趨勢圖 */
+/* 左側互動面積折線圖：支援「單月／累計」切換、圖例點選開關、滑鼠動態檢視 */
 function renderHeroTrend(R) {
-  const el = $('#heroTrend');
-  if (!el) return;
-  const W = 1200, H = 148, L = 54, Rr = 16, T = 16, B = 24;
-  const allVals = [0, ...R.inS, ...R.outS, ...R.close];
-  const minVal = Math.min(0, ...allVals);
-  const maxVal = Math.max(1, ...allVals);
-  const ticks = niceTicks(minVal, maxVal, 3);
+  const legEl = $('#heroLegend');
+  const wrap = $('#heroChartWrap');
+  if (!legEl || !wrap) return;
+
+  const pfx = heroMode === 'monthly' ? '單月' : '累計';
+  const cumSum = arr => { let s = 0; return arr.map(v => (s += v)); };
+  const opOutS = R.costS.map((v, i) => v + R.expS[i]);
+
+  const seriesList = [
+    { key: 'in', label: `${pfx}營業總收入`, color: '#22c55e', fill: 'rgba(34, 197, 94, 0.42)', data: heroMode === 'monthly' ? R.inS : cumSum(R.inS) },
+    { key: 'out', label: `${pfx}營業總支出`, color: '#f59e0b', fill: 'rgba(245, 158, 11, 0.48)', data: heroMode === 'monthly' ? opOutS : cumSum(opOutS) },
+    { key: 'net', label: `${pfx}營業淨收`, color: '#ffffff', fill: null, data: heroMode === 'monthly' ? R.opNet : cumSum(R.opNet) },
+    { key: 'cash', label: '存款餘額（期末）', color: '#38bdf8', fill: null, data: R.close },
+  ];
+
+  legEl.innerHTML = seriesList.map(s => `
+    <button type="button" class="leg-pill ${heroSeriesOn[s.key] ? '' : 'off'}" data-hseries="${s.key}">
+      <span class="leg-line" style="background:${s.color}"></span>
+      <span>${s.label}</span>
+    </button>`).join('');
+
+  const activeSeries = seriesList.filter(s => heroSeriesOn[s.key]);
+  const vals = [0, ...activeSeries.flatMap(s => s.data)];
+  const minVal = Math.min(0, ...vals);
+  const maxVal = Math.max(1, ...vals);
+  const ticks = niceTicks(minVal, maxVal, 4);
   const lo = ticks[0], hi = ticks.at(-1);
-  const ih = H - T - B, bw = (W - L - Rr) / R.H;
+
+  const W = 680, H = 225, L = 66, Rr = 16, T = 14, B = 28;
+  const ih = H - T - B, iw = W - L - Rr;
   const y = v => T + ih - ((v - lo) / (hi - lo)) * ih;
-  const x = i => L + bw * (i + 0.5);
-  const y0 = y(0);
+  const x = i => (R.H <= 1 ? L + iw / 2 : L + (iw * i) / (R.H - 1));
+  const y0 = Math.min(H - B, Math.max(T, y(0)));
   const every = R.H > 18 ? 3 : R.H > 12 ? 2 : 1;
 
-  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)'}" stroke-dasharray="${t === 0 ? '' : '3 3'}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
-  const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${m.short}</text>`)).join('');
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.13)'}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
+  const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${Number(m.ym.slice(5))}月</text>`)).join('');
 
-  const bars = R.ms.map((m, i) => {
-    const cx = x(i), w = Math.min(22, bw * 0.28), gap = 3;
-    const hIn = Math.max(0, y0 - y(R.inS[i]));
-    const hOut = Math.max(0, y0 - y(R.outS[i]));
-    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#409cff" rx="3.5"><title>${m.label} 應收 ${fmt(R.inS[i])}</title></rect>
-            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#ff453a" rx="3.5" opacity="0.88"><title>${m.label} 應付 ${fmt(R.outS[i])}</title></rect>`;
+  const areasAndLines = activeSeries.map(s => {
+    const pts = s.data.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+    const area = s.fill ? `<polygon points="${x(0)},${y0} ${pts} ${x(R.H - 1)},${y0}" fill="${s.fill}"/>` : '';
+    const line = `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.key === 'net' ? 2.4 : 2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const dots = s.data.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.2" fill="${s.color}" data-hdot="${i}"/>`).join('');
+    return area + line + dots;
   }).join('');
 
-  const pts = R.close.map((v, i) => `${x(i)},${y(v)}`).join(' ');
-  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#161a26" stroke="${v < 0 ? '#ff6961' : '#30d158'}" stroke-width="2.2"><title>${R.ms[i].label} 期末現金 ${fmt(v)}</title></circle>`).join('');
+  const stepW = R.H > 1 ? iw / (R.H - 1) : iw;
+  const hits = R.ms.map((m, i) => `<rect x="${Math.max(L, x(i) - stepW / 2)}" y="${T}" width="${stepW}" height="${ih}" fill="transparent" style="cursor:pointer" data-hidx="${i}"/>`).join('');
 
-  el.innerHTML = `
-    <div class="hero-trend-head">
-      <span class="hero-trend-title">未來 ${R.H} 個月收支長條與現金趨勢（單位：${state.unit === '萬' ? '萬元' : '元'}）</span>
-      <div class="hero-trend-legend">
-        <span><i style="background:#409cff"></i>每月應收</span>
-        <span><i style="background:#ff453a"></i>每月應付</span>
-        <span><i class="line" style="background:#30d158"></i>期末現金水位</span>
-      </div>
-    </div>
-    <svg class="hero-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每月收支長條與現金趨勢圖">
-      ${grid}${xLabels}${bars}
-      <polyline points="${pts}" fill="none" stroke="#30d158" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-      ${dots}
-    </svg>`;
+  wrap.innerHTML = `
+    <svg class="hero-area-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="營收趨勢圖">
+      ${grid}${xLabels}${areasAndLines}
+      <line id="heroGuide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="rgba(255,255,255,0.55)" stroke-dasharray="3 3" visibility="hidden"/>
+      ${hits}
+    </svg>
+    <div id="heroTip" class="hero-tooltip" aria-hidden="true"></div>`;
+
+  // 滑鼠移入／點擊動態檢視各月數值
+  const svg = $('svg', wrap);
+  const tip = $('#heroTip', wrap);
+  const guide = $('#heroGuide', wrap);
+  const showIdx = i => {
+    const cx = x(i);
+    guide.setAttribute('x1', cx);
+    guide.setAttribute('x2', cx);
+    guide.setAttribute('visibility', 'visible');
+    const rows = activeSeries.map(s => `<div class="tt-r"><span><i style="background:${s.color}"></i>${s.label}</span><b>${fmt(s.data[i])}</b></div>`).join('');
+    tip.innerHTML = `<div class="tt-h">${R.ms[i].label}（${pfx}）</div>${rows}`;
+    const frac = i / Math.max(1, R.H - 1);
+    tip.style.left = frac > 0.62 ? 'auto' : `calc(${frac * 100}% + 12px)`;
+    tip.style.right = frac > 0.62 ? `calc(${(1 - frac) * 100}% + 12px)` : 'auto';
+    tip.classList.add('show');
+  };
+  svg.addEventListener('mousemove', e => {
+    const h = e.target.closest('[data-hidx]');
+    if (h) showIdx(Number(h.dataset.hidx));
+  });
+  svg.addEventListener('click', e => {
+    const h = e.target.closest('[data-hidx]');
+    if (h) showIdx(Number(h.dataset.hidx));
+  });
+  svg.addEventListener('mouseleave', () => {
+    guide.setAttribute('visibility', 'hidden');
+    tip.classList.remove('show');
+  });
 }
 
 /* ---------------- 圖表（Apple 風格 SVG） ---------------- */
@@ -1128,6 +1178,22 @@ document.addEventListener('click', e => {
     });
     $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + activeTab));
     refresh();
+    return;
+  }
+
+  const hMode = e.target.closest('[data-hmode]');
+  if (hMode) {
+    heroMode = hMode.dataset.hmode;
+    $$('.mode-btn').forEach(b => b.classList.toggle('active', b === hMode));
+    if (lastResult) renderHeroTrend(lastResult);
+    return;
+  }
+
+  const hSer = e.target.closest('[data-hseries]');
+  if (hSer) {
+    const k = hSer.dataset.hseries;
+    heroSeriesOn[k] = !heroSeriesOn[k];
+    if (lastResult) renderHeroTrend(lastResult);
     return;
   }
 
