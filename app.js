@@ -828,19 +828,23 @@ function barChart(R) {
   const y = v => T + ih - (v / top) * ih;
   const x = i => L + bw * (i + 0.5);
   const bars = R.ms.map((m, i) => {
-    const x0 = L + i * bw, w = Math.min(28, bw * 0.32);
-    const gap = 3;
-    const cx = x0 + bw / 2;
+    const x0 = L + i * bw, w = Math.min(28, bw * 0.32), gap = 3, cx = x0 + bw / 2;
     const hIn = Math.max(0, y(0) - y(R.inS[i]));
     const hOut = Math.max(0, y(0) - y(R.outS[i]));
-    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#38bdf8" rx="4"><title>${m.label} 應收 ${fmt(R.inS[i])}</title></rect>
-            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#f0c451" rx="4"><title>${m.label} 應付 ${fmt(R.outS[i])}</title></rect>`;
+    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#38bdf8" rx="4"/>
+            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#f0c451" rx="4"/>`;
   }).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每月應收與應付長條圖">
-    ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}${bars}
-    <circle cx="${W - 140}" cy="10" r="4.5" fill="#38bdf8"/><text x="${W - 130}" y="14">應收</text>
-    <circle cx="${W - 82}" cy="10" r="4.5" fill="#f0c451"/><text x="${W - 72}" y="14">應付</text>
-  </svg>`;
+  const hits = R.ms.map((m, i) => `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${ih}" fill="transparent" style="cursor:pointer" data-cidx="${i}"/>`).join('');
+  return `<div class="chart-box" data-chart="bar">
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每月應收與應付長條圖">
+      ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}
+      <rect class="c-band" x="0" y="${T}" width="${bw}" height="${ih}" fill="rgba(56, 189, 248, 0.08)" rx="6" visibility="hidden"/>
+      ${bars}${hits}
+      <circle cx="${W - 140}" cy="10" r="4.5" fill="#38bdf8"/><text x="${W - 130}" y="14">應收</text>
+      <circle cx="${W - 82}" cy="10" r="4.5" fill="#f0c451"/><text x="${W - 72}" y="14">應付</text>
+    </svg>
+    <div class="chart-tip" aria-hidden="true"></div>
+  </div>`;
 }
 
 function lineChart(R) {
@@ -854,13 +858,67 @@ function lineChart(R) {
   const pts = R.close.map((v, i) => `${x(i)},${y(v)}`).join(' ');
   const yZero = Math.min(H - B, Math.max(T, y(0)));
   const area = `${x(0)},${yZero} ${pts} ${x(R.H - 1)},${yZero}`;
-  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${v < 0 ? '#e11d48' : '#10b981'}" stroke-width="2.4"><title>${R.ms[i].label} 期末現金 ${fmt(v)}</title></circle>`).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="現金餘額走勢">
-    <defs><linearGradient id="cashGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.01"/></linearGradient></defs>
-    ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}
-    <polygon points="${area}" fill="url(#cashGrad)"/>
-    <polyline points="${pts}" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}
-  </svg>`;
+  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${v < 0 ? '#e11d48' : '#10b981'}" stroke-width="2.4"/>`).join('');
+  const hits = R.ms.map((m, i) => `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${ih}" fill="transparent" style="cursor:pointer" data-cidx="${i}"/>`).join('');
+  return `<div class="chart-box" data-chart="line">
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="現金餘額走勢">
+      <defs><linearGradient id="cashGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.01"/></linearGradient></defs>
+      ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}
+      <polygon points="${area}" fill="url(#cashGrad)"/>
+      <polyline points="${pts}" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <line class="c-guide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="rgba(16, 185, 129, 0.45)" stroke-dasharray="3 3" visibility="hidden"/>
+      ${dots}${hits}
+    </svg>
+    <div class="chart-tip" aria-hidden="true"></div>
+  </div>`;
+}
+
+function bindChartTooltips(root, R) {
+  const L = 66, Rr = 16, W = 960, bw = (W - L - Rr) / R.H;
+  $$('.chart-box', root).forEach(box => {
+    const kind = box.dataset.chart;
+    const svg = $('svg', box);
+    const tip = $('.chart-tip', box);
+    const band = $('.c-band', box);
+    const guide = $('.c-guide', box);
+    if (!svg || !tip) return;
+
+    const show = i => {
+      const cx = L + bw * (i + 0.5);
+      if (band) { band.setAttribute('x', L + i * bw); band.setAttribute('visibility', 'visible'); }
+      if (guide) { guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.setAttribute('visibility', 'visible'); }
+      if (kind === 'bar') {
+        const net = R.inS[i] - R.outS[i];
+        tip.innerHTML = `<div class="tt-h">${R.ms[i].label}</div>
+          <div class="tt-r"><span><i style="background:#38bdf8"></i>應收</span><b>${fmt(R.inS[i])}</b></div>
+          <div class="tt-r"><span><i style="background:#f0c451"></i>應付</span><b>${fmt(R.outS[i])}</b></div>
+          <div class="tt-r"><span><i style="background:#10b981"></i>淨現金流</span><b class="${net < 0 ? 'neg' : 'pos'}">${fmt(net, true)}</b></div>`;
+      } else {
+        tip.innerHTML = `<div class="tt-h">${R.ms[i].label}</div>
+          <div class="tt-r"><span><i style="background:#94a3b8"></i>期初現金</span><b>${fmt(R.open[i])}</b></div>
+          <div class="tt-r"><span><i style="background:#38bdf8"></i>本月淨流</span><b class="${R.net[i] < 0 ? 'neg' : 'pos'}">${fmt(R.net[i], true)}</b></div>
+          <div class="tt-r"><span><i style="background:#10b981"></i>期末現金</span><b class="${R.close[i] < 0 ? 'neg' : ''}">${fmt(R.close[i])}</b></div>`;
+      }
+      const frac = i / Math.max(1, R.H - 1);
+      tip.style.left = frac > 0.65 ? 'auto' : `calc(${frac * 100}% + 12px)`;
+      tip.style.right = frac > 0.65 ? `calc(${(1 - frac) * 100}% + 12px)` : 'auto';
+      tip.classList.add('show');
+    };
+
+    svg.addEventListener('mousemove', e => {
+      const h = e.target.closest('[data-cidx]');
+      if (h) show(Number(h.dataset.cidx));
+    });
+    svg.addEventListener('click', e => {
+      const h = e.target.closest('[data-cidx]');
+      if (h) show(Number(h.dataset.cidx));
+    });
+    svg.addEventListener('mouseleave', () => {
+      if (band) band.setAttribute('visibility', 'hidden');
+      if (guide) guide.setAttribute('visibility', 'hidden');
+      tip.classList.remove('show');
+    });
+  });
 }
 
 /* ---------------- 甜甜圈圖 & Tab 2：圖表分析（北歐輕莫蘭迪色系） ---------------- */
@@ -1070,9 +1128,10 @@ function renderCharts(R) {
 
     <div class="card-apple">
       <h3>期末現金餘額走勢</h3>
-      <p class="desc">追蹤未來 ${R.H} 個月手頭現金水位，紅點代表該月現金轉負。</p>
+      <p class="desc">追蹤未來 ${R.H} 個月手頭現金水位，滑鼠移至任一月份可檢視詳細金額。</p>
       ${lineChart(R)}
     </div>`;
+  bindChartTooltips($('#tab-charts'), R);
 }
 
 /* ---------------- Tab 3：現金運用 ---------------- */

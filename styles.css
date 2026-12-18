@@ -1529,8 +1529,34 @@ input.item-name:focus { background: #fff; border-color: var(--blue); }
 .stat-rows span { color: var(--ink-2); }
 .stat-rows b { font-weight: 600; }
 
-svg.chart { width: 100%; height: auto; display: block; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 svg.chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
+
+.chart-box { position: relative; width: 100%; }
+.chart-tip {
+  position: absolute;
+  top: 8px;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  border-radius: 12px;
+  padding: 10px 13px;
+  min-width: 172px;
+  font-size: 12px;
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .13s ease, transform .13s ease;
+  z-index: 6;
+}
+.chart-tip.show { opacity: 1; transform: translateY(0); }
+.chart-tip .tt-h { font-weight: 700; margin-bottom: 5px; font-size: 12.5px; color: #0284c7; }
+.chart-tip .tt-r { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.chart-tip .tt-r span { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
+.chart-tip .tt-r i { width: 7.5px; height: 7.5px; border-radius: 50%; display: inline-block; }
 
 /* Donut Chart Layout */
 .donut-wrap {
