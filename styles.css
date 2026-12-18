@@ -1545,6 +1545,75 @@ svg.chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
 .donut-center-k { font-size: 11px; fill: var(--muted); }
 .donut-center-v { font-size: 17px; font-weight: 700; fill: var(--ink); }
 
+/* Clickable drill-down rows & Apple Modal */
+tr.drill-row { cursor: pointer; transition: background-color .14s ease; }
+tr.drill-row:hover td { background: rgba(117, 146, 173, 0.10); }
+tr.drill-row td:first-child::after {
+  content: " ›";
+  color: var(--muted-2);
+  font-weight: 600;
+  margin-left: 4px;
+}
+.donut-svg circle[data-drill] { cursor: pointer; transition: opacity .15s ease; }
+.donut-svg circle[data-drill]:hover { opacity: 0.84; }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  animation: fadeIn .16s ease;
+}
+.modal-card {
+  width: 100%;
+  max-width: 720px;
+  max-height: 86vh;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.modal-head h3 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+.modal-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--ink-2);
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.modal-close:hover { background: rgba(0, 0, 0, 0.12); color: var(--ink); }
+.modal-body {
+  padding: 20px 22px 24px;
+  overflow-y: auto;
+}
+.modal-body .donut-wrap {
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+}
+.modal-body .donut-svg { width: 200px; height: 200px; }
+
 /* Business Line Profitability Bars */
 .biz-list {
   display: flex;

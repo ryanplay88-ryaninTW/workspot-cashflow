@@ -871,7 +871,7 @@ function lineChart(R) {
 }
 
 /* ---------------- 甜甜圈圖 & Tab 2：圖表分析 ---------------- */
-const PALETTE = ['#0071e3', '#5856d6', '#ff9500', '#34c759', '#ff2d55', '#af52de', '#30b0c7', '#8e8e93'];
+const PALETTE = ['#6a85a0', '#cfa34c', '#a28395', '#7f9281', '#8b9eb7', '#c59b84', '#958da8', '#7ba39b', '#b88f96', '#b3a384', '#6d8297', '#9eb09f'];
 
 function donutChart(items, centerLabel, centerVal) {
   const valid = items.filter(x => x.value > 0);
@@ -884,7 +884,8 @@ function donutChart(items, centerLabel, centerVal) {
     const frac = it.value / total;
     const len = frac * C;
     const gap = valid.length > 1 ? 2.5 : 0;
-    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${it.color}" stroke-width="22"
+    const dAttr = it.drill ? ` data-drill="${esc(it.drill)}"` : '';
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${it.color}" stroke-width="22"${dAttr}
       stroke-dasharray="${Math.max(0.5, len - gap)} ${C}" stroke-dashoffset="${-offset}"
       transform="rotate(-90 ${cx} ${cy})"><title>${esc(it.label)}：${fmt(it.value)}（${(frac * 100).toFixed(1)}%）</title></circle>`;
     offset += len;
@@ -894,8 +895,9 @@ function donutChart(items, centerLabel, centerVal) {
   // 右側清單列出所有項目（包含尚未填寫或為 0 的類別）
   const legend = items.map(it => {
     const p = total > 0 ? ((it.value / total) * 100).toFixed(1) + '%' : '0.0%';
-    const dim = it.value <= 0 ? ' style="opacity:0.5"' : '';
-    return `<tr${dim}>
+    const dim = it.value <= 0 ? ' style="opacity:0.52"' : '';
+    const dAttr = it.drill ? ` class="drill-row" data-drill="${esc(it.drill)}" title="點擊查看所有細項與佔比"` : '';
+    return `<tr${dAttr}${dim}>
       <td><span class="dot" style="background:${it.color}"></span>${esc(it.label)}</td>
       <td><b>${fmt(it.value)}</b></td>
       <td class="sub-txt">${p}</td>
@@ -914,6 +916,39 @@ function donutChart(items, centerLabel, centerVal) {
     </div>`;
 }
 
+function openExpenseDrill(kind) {
+  const R = lastResult || compute();
+  const meta = {
+    cost: { title: '業務直接成本明細', total: R.totCost, center: '直接成本' },
+    exp: { title: '公司固定費用明細', total: R.totExp, center: '公司費用' },
+    cap: { title: '資本支出明細', total: R.totCap, center: '資本支出' },
+  }[kind];
+  if (!meta) return;
+
+  const rows = R.lines
+    .filter(l => l.kind === kind)
+    .sort((a, b) => b.total - a.total);
+  const filledCount = rows.filter(l => l.total > 0).length;
+
+  const slices = rows.map((l, idx) => {
+    const prefix = l.parent ? `${costParentLabel(l.parent)} › ` : l.group ? `${l.group} › ` : '';
+    return {
+      label: `${prefix}${l.name}`,
+      value: l.total,
+      color: PALETTE[idx % PALETTE.length],
+    };
+  });
+
+  $('#drillTitle').textContent = meta.title;
+  $('#drillSub').textContent = `共 ${rows.length} 個項目（已填寫 ${filledCount} 項）｜${R.H} 個月合計 ${fmt(meta.total)}`;
+  $('#drillBody').innerHTML = donutChart(slices, meta.center, fmt(meta.total));
+  $('#drillModal').classList.remove('hidden');
+}
+
+function closeExpenseDrill() {
+  $('#drillModal')?.classList.add('hidden');
+}
+
 function renderCharts(R) {
   const revSlices = state.revenues.map((r, idx) => {
     const line = R.lines.find(l => l.key === 'rev:' + r.id);
@@ -921,9 +956,9 @@ function renderCharts(R) {
   });
 
   const outSlices = [
-    { label: '業務直接成本', value: R.totCost, color: '#ff2d55' },
-    { label: '公司固定費用', value: R.totExp, color: '#5856d6' },
-    { label: '資本支出', value: R.totCap, color: '#8e8e93' },
+    { label: '業務直接成本', value: R.totCost, color: '#cfa34c', drill: 'cost' },
+    { label: '公司固定費用', value: R.totExp, color: '#a28395', drill: 'exp' },
+    { label: '資本支出', value: R.totCap, color: '#7f9281', drill: 'cap' },
   ];
 
   // 各業務線毛利對比
@@ -968,7 +1003,7 @@ function renderCharts(R) {
       </div>
       <div class="card-apple">
         <h3>總支出結構佔比</h3>
-        <p class="desc">業務直接成本、公司固定費用與資本支出的分佈。</p>
+        <p class="desc">點擊「業務直接成本」等任一類別，即可展開所有細項數與圓餅圖佔比。</p>
         ${donutChart(outSlices, '總應付', fmt(R.totOut))}
       </div>
     </div>
@@ -1241,6 +1276,16 @@ document.addEventListener('click', e => {
     return;
   }
 
+  const drillEl = e.target.closest('[data-drill]');
+  if (drillEl) {
+    openExpenseDrill(drillEl.dataset.drill);
+    return;
+  }
+  if (e.target.id === 'drillModal' || e.target.closest('#drillClose')) {
+    closeExpenseDrill();
+    return;
+  }
+
   const hTheme = e.target.closest('[data-htheme]');
   if (hTheme) {
     state.heroTheme = hTheme.dataset.htheme;
@@ -1322,6 +1367,10 @@ document.addEventListener('click', e => {
   }
   save();
   renderAll();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeExpenseDrill();
 });
 
 $('#btnCsv').addEventListener('click', exportCSV);
