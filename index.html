@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>公司營運架構與現金流預估</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="authGate" class="auth-gate" aria-modal="true" role="dialog" aria-labelledby="authTitle">
+    <form id="authForm" class="auth-card" novalidate>
+      <div class="auth-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h1 id="authTitle">營運架構與現金流系統</h1>
+      <p class="auth-desc">請輸入帳號與密碼以進入系統</p>
+      <label class="auth-field">
+        <span>帳號</span>
+        <input id="authUser" type="text" autocomplete="username" placeholder="請輸入帳號" required autofocus>
+      </label>
+      <label class="auth-field">
+        <span>密碼</span>
+        <input id="authPass" type="password" autocomplete="current-password" placeholder="請輸入密碼" required>
+      </label>
+      <div id="authErr" class="auth-err" role="alert"></div>
+      <button type="submit" class="auth-submit">登入</button>
+    </form>
+  </div>
+
+  <div id="appShell" class="app-shell hidden">
+  <header class="navbar">
+    <div class="nav-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <input id="company" class="company-input" data-bind="company" data-type="text" aria-label="公司名稱" placeholder="輸入公司名稱">
+      </div>
+
+      <nav class="segmented" role="tablist" aria-label="主要視圖">
+        <button type="button" role="tab" class="seg-btn active" data-tab="structure" aria-selected="true">營運架構圖</button>
+        <button type="button" role="tab" class="seg-btn" data-tab="charts" aria-selected="false">圖表分析</button>
+        <button type="button" role="tab" class="seg-btn" data-tab="cash" aria-selected="false">現金運用</button>
+        <button type="button" role="tab" class="seg-btn" data-tab="monthly" aria-selected="false">每月應收應付</button>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="unit-toggle" role="group" aria-label="金額單位">
+          <button type="button" class="unit-btn" data-unit="萬">萬</button>
+          <button type="button" class="unit-btn" data-unit="元">元</button>
+        </div>
+        <button type="button" id="btnCsv" class="icon-btn" title="匯出 CSV">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>匯出</span>
+        </button>
+        <button type="button" id="btnPrint" class="icon-btn" title="列印報表">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>列印</span>
+        </button>
+        <button type="button" id="btnReset" class="icon-btn danger" title="重設為原始架構">重設</button>
+        <button type="button" id="btnLogout" class="icon-btn" title="登出系統">登出</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page">
+    <section class="hero" aria-label="營運總覽">
+      <div class="hero-cash">
+        <div class="hero-cash-top">
+          <label for="cashInput" class="hero-label">現有現金</label>
+          <div class="period-pills">
+            <label class="pill-ctl" title="起始月份">
+              <span>起始</span>
+              <input type="month" data-bind="startYM" data-type="text" data-rerender>
+            </label>
+            <label class="pill-ctl" title="預估期間">
+              <select data-bind="horizon" data-type="int" data-rerender>
+                <option value="6">6 個月</option>
+                <option value="12">12 個月</option>
+                <option value="18">18 個月</option>
+                <option value="24">24 個月</option>
+                <option value="36">36 個月</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="cash-input-wrap">
+          <input id="cashInput" type="number" min="0" step="any" data-money="cash" placeholder="請輸入現有現金">
+          <span class="cash-unit" data-unit-label>萬元</span>
+        </div>
+        <div class="hero-sub" id="cashSub">輸入目前手頭可運用資金，系統將自動計算未來水位</div>
+      </div>
+
+      <div class="kpi-strip" id="kpis" aria-live="polite"></div>
+    </section>
+
+    <main>
+      <section id="tab-structure" class="tab active"></section>
+      <section id="tab-charts" class="tab"></section>
+      <section id="tab-cash" class="tab"></section>
+      <section id="tab-monthly" class="tab"></section>
+    </main>
+
+    <footer class="foot">資料自動儲存在本機瀏覽器，重新整理不會遺失。所有標示虛線底色的欄位皆可直接點擊填寫預估值。</footer>
+  </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

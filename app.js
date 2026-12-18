@@ -1,0 +1,1203 @@
+'use strict';
+
+/* =========================================================
+ *  公司營運架構 × 現金流預估（Apple HIG 風格重構版）
+ *  - 內部金額以「元」儲存；介面輸入與顯示皆隨「萬／元」切換
+ *  - 資料自動儲存在 localStorage
+ * ========================================================= */
+
+const LS_KEY = 'company-cashflow-v1';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let seq = 0;
+const nid = p => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isBlank = v => v === null || v === undefined || v === '' || Number.isNaN(v);
+const num = v => (isBlank(v) ? 0 : Number(v));
+
+const FREQ = [[1, '每月'], [2, '每 2 月'], [3, '每季'], [6, '每半年'], [12, '每年'], [0, '僅一次']];
+const IN_DELAY = [[0, '當月收'], [1, '次月收'], [2, '2 月後收'], [3, '3 月後收']];
+const OUT_DELAY = [[0, '當月付'], [1, '次月付'], [2, '2 月後付'], [3, '3 月後付']];
+const COST_MODE = [['pct', '% 收入'], ['per', '每次發生'], ['monthly', '每月固定']];
+
+const costParentLabel = p => (p ? p.replace(/收入$/, '支出') : '');
+
+const labelOf = (list, val) => (list.find(([v]) => String(v) === String(val))?.[1] ?? '');
+
+function nextMonthYM() {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/* ---------------- 預設資料（對應原圖） ---------------- */
+function defaults() {
+  const C = (name, mode, value = null, delay = 0) => ({ id: nid('c'), name, mode, value, delay });
+  const E = (name, group = '', everyN = 1, start = 1) => ({ id: nid('e'), name, group, amount: null, everyN, start });
+  const K = name => ({ id: nid('k'), name, amount: null, month: 1 });
+  return {
+    company: '公司名稱',
+    cash: null,
+    startYM: nextMonthYM(),
+    horizon: 12,
+    unit: '萬',
+    revenues: [
+      {
+        id: nid('r'), name: '商品收入', amount: 1000000, unitLabel: '專案', everyN: 3, start: 1, delay: 1,
+        audiences: ['一般民眾'], revDashed: false, costDashed: false,
+        costs: [C('商品設計', 'pct', 30), C('商品製作', 'pct', 10), C('發行通路抽成', 'pct', 30), C('行銷廠商抽成', 'pct', 10), C('行銷費用', 'pct', 30)],
+      },
+      {
+        id: nid('r'), name: '占卜服務', amount: 80000, unitLabel: '月', everyN: 1, start: 1, delay: 0,
+        audiences: ['一般民眾'], revDashed: false, costDashed: true,
+        costs: [C('占卜工具', 'monthly'), C('場地租金（非工作室的特約場地）', 'monthly')],
+      },
+      {
+        id: nid('r'), name: '占卜教學', amount: 80000, unitLabel: '期', everyN: 3, start: 1, delay: 0,
+        audiences: ['一般民眾', '在業人士'], revDashed: false, costDashed: true,
+        costs: [C('占卜工具', 'per'), C('講義印製', 'per'), C('場地租金（非工作室的特約場地）', 'per')],
+      },
+      {
+        id: nid('r'), name: '宮廟服務', amount: null, unitLabel: '月', everyN: 1, start: 1, delay: 0,
+        audiences: ['在業人士', '在業人士'], revDashed: false, costDashed: true,
+        costs: [C('供奉費', 'per')],
+      },
+      {
+        id: nid('r'), name: '自媒體經營', amount: null, unitLabel: '月', everyN: 1, start: 1, delay: 0,
+        audiences: ['一般民眾'], revDashed: true, costDashed: true,
+        costs: [C('剪輯外包 or AI工具', 'monthly')],
+      },
+    ],
+    expenses: [
+      E('租金'), E('人事薪資'),
+      E('交通', '公司一般管銷'), E('餐費', '公司一般管銷'), E('行政雜費', '公司一般管銷'),
+      E('交際', '公司一般管銷'), E('水電', '公司一般管銷'), E('網路 / 電話', '公司一般管銷'),
+      E('資訊設備（AI工具）'), E('公司廣告（IG/FB）'), E('供俸費用（廟宇捐款）'),
+      E('營業稅', '稅金', 2), E('營所稅', '稅金', 12), E('會計師', '稅金'),
+    ],
+    capex: [K('設備'), K('裝潢'), K('公司成立前置籌備雜支'), K('其他（安神神桌）')],
+    overrides: {},
+  };
+}
+
+let state = load();
+let activeTab = 'structure';
+let diagramZoom = 'fit'; // 'fit' | 0.85 | 1
+const openDrawers = new Set();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) return { ...defaults(), ...JSON.parse(raw) };
+  } catch (e) { /* ignore */ }
+  return defaults();
+}
+function save() { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+/* ---------------- 單位與格式化 ---------------- */
+const unitMul = () => (state.unit === '萬' ? 10000 : 1);
+const unitSuffix = () => (state.unit === '萬' ? '萬' : '元');
+
+function toDisplayInput(yuanVal) {
+  if (isBlank(yuanVal)) return '';
+  const v = Number(yuanVal) / unitMul();
+  return Number(v.toFixed(4));
+}
+
+function months() {
+  let [y, m] = String(state.startYM || '').split('-').map(Number);
+  if (!y || !m) [y, m] = nextMonthYM().split('-').map(Number);
+  return Array.from({ length: state.horizon }, (_, i) => {
+    const d = new Date(y, m - 1 + i, 1);
+    const yy = d.getFullYear(), mm = String(d.getMonth() + 1).padStart(2, '0');
+    return { ym: `${yy}-${mm}`, label: `${yy}/${mm}`, short: `${yy % 100}/${mm}` };
+  });
+}
+
+function fmt(v, sign = false) {
+  if (!Number.isFinite(v)) v = 0;
+  const a = Math.abs(v);
+  const s = state.unit === '萬'
+    ? (a / 10000).toLocaleString('zh-TW', { maximumFractionDigits: 1 }) + ' 萬'
+    : Math.round(a).toLocaleString('zh-TW') + ' 元';
+  return (v < 0 ? '-' : sign && v > 0 ? '+' : '') + s;
+}
+
+function fmtCell(v) {
+  if (!v) return '';
+  return state.unit === '萬'
+    ? (v / 10000).toLocaleString('zh-TW', { maximumFractionDigits: 2 })
+    : Math.round(v).toLocaleString('zh-TW');
+}
+
+const opts = (list, sel) => list.map(([v, t]) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${t}</option>`).join('');
+
+/* ---------------- 計算核心 ---------------- */
+const occurs = (m, everyN, start) => (everyN === 0 ? m === start : m >= start && (m - start) % everyN === 0);
+
+function compute() {
+  const ms = months();
+  const H = ms.length;
+  const zero = () => Array(H).fill(0);
+  const lines = [];
+  const info = {};
+  let beyondIn = 0, beyondOut = 0;
+
+  const place = (series, month, amt, dir) => {
+    if (!amt) return;
+    if (month >= 1 && month <= H) series[month - 1] += amt;
+    else if (month > H) { if (dir === 'in') beyondIn += amt; else beyondOut += amt; }
+  };
+
+  state.revenues.forEach(r => {
+    const amt = num(r.amount);
+    const s = zero();
+    let occ = 0;
+    for (let m = 1; m <= H; m++) if (occurs(m, r.everyN, r.start)) { occ++; place(s, m + num(r.delay), amt, 'in'); }
+    lines.push({ key: 'rev:' + r.id, kind: 'rev', name: r.name, series: s });
+    info['rev:' + r.id] = { occ };
+
+    let pctSum = 0;
+    r.costs.forEach(c => {
+      const v = num(c.value);
+      const cs = zero();
+      const per = c.mode === 'pct' ? amt * v / 100 : v;
+      if (c.mode === 'pct') pctSum += v;
+      for (let m = 1; m <= H; m++) {
+        let a = 0;
+        if (c.mode === 'monthly') { if (m >= r.start) a = v; }
+        else if (occurs(m, r.everyN, r.start)) a = per;
+        place(cs, m + num(c.delay), a, 'out');
+      }
+      lines.push({ key: 'cost:' + c.id, kind: 'cost', name: c.name, parent: r.name, parentId: r.id, series: cs });
+      info['cost:' + c.id] = { per, mode: c.mode };
+    });
+    info['rev:' + r.id].pctSum = pctSum;
+  });
+
+  state.expenses.forEach(e => {
+    const s = zero();
+    for (let m = 1; m <= H; m++) if (occurs(m, e.everyN, e.start)) place(s, m, num(e.amount), 'out');
+    lines.push({ key: 'exp:' + e.id, kind: 'exp', name: e.name, group: e.group, series: s });
+  });
+
+  state.capex.forEach(k => {
+    const s = zero();
+    place(s, num(k.month) || 1, num(k.amount), 'out');
+    lines.push({ key: 'cap:' + k.id, kind: 'cap', name: k.name, series: s });
+  });
+
+  lines.forEach(l => {
+    const ov = state.overrides[l.key];
+    l.ov = new Set();
+    if (!ov) return;
+    ms.forEach((mo, i) => { if (ov[mo.ym] !== undefined) { l.series[i] = ov[mo.ym]; l.ov.add(i); } });
+  });
+  lines.forEach(l => { l.total = l.series.reduce((a, b) => a + b, 0); });
+
+  const sumKind = kind => {
+    const s = zero();
+    lines.filter(l => l.kind === kind).forEach(l => l.series.forEach((v, i) => { s[i] += v; }));
+    return s;
+  };
+  const inS = sumKind('rev'), costS = sumKind('cost'), expS = sumKind('exp'), capS = sumKind('cap');
+  const outS = inS.map((_, i) => costS[i] + expS[i] + capS[i]);
+  const net = inS.map((v, i) => v - outS[i]);
+  const opNet = inS.map((v, i) => v - costS[i] - expS[i]);
+  const cash0 = num(state.cash);
+  const open = [], close = [];
+  let bal = cash0;
+  net.forEach(n => { open.push(bal); bal += n; close.push(bal); });
+
+  let cum = 0, minCum = 0, breakEven = -1, wasNeg = false;
+  opNet.forEach((v, i) => {
+    cum += v;
+    if (cum < minCum) minCum = cum;
+    if (cum < 0) wasNeg = true;
+    if (wasNeg && cum >= 0 && breakEven < 0) breakEven = i;
+  });
+
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  return {
+    ms, H, lines, info, inS, costS, expS, capS, outS, net, opNet, open, close, cash0,
+    totIn: sum(inS), totCost: sum(costS), totExp: sum(expS), totCap: sum(capS), totOut: sum(outS),
+    opNeed: -minCum, breakEven, beyondIn, beyondOut,
+  };
+}
+
+function countBlank() {
+  let n = isBlank(state.cash) ? 1 : 0;
+  state.revenues.forEach(r => { if (isBlank(r.amount)) n++; r.costs.forEach(c => { if (isBlank(c.value)) n++; }); });
+  state.expenses.forEach(e => { if (isBlank(e.amount)) n++; });
+  state.capex.forEach(k => { if (isBlank(k.amount)) n++; });
+  return n;
+}
+
+/* ---------------- SVG 連接線（Apple Keynote 風格流向線） ---------------- */
+function svgConnector(dir, count, dashed) {
+  const dash = dashed ? 'stroke-dasharray="4 3.5"' : '';
+  const col = dir === 'right' ? 'rgba(0, 113, 227, 0.48)' : 'rgba(255, 45, 85, 0.45)';
+  const stroke = `stroke="${col}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+  const arrowR = y => `<path d="M30,${y - 4.5} L36,${y} L30,${y + 4.5}" ${stroke}/>`;
+  const arrowL = y => `<path d="M8,${y - 4.5} L2,${y} L8,${y + 4.5}" ${stroke}/>`;
+  const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${col}"/>`;
+
+  if (count <= 1) {
+    const mid = 41;
+    return `<div class="conn"><svg viewBox="0 0 38 82" aria-hidden="true">
+      ${dot(dir === 'right' ? 3 : 35, mid)}
+      <line x1="${dir === 'right' ? 5 : 33}" y1="${mid}" x2="${dir === 'right' ? 35 : 3}" y2="${mid}" ${stroke} ${dash}/>
+      ${dir === 'right' ? arrowR(mid) : arrowL(mid)}
+    </svg></div>`;
+  }
+
+  const ys = count === 2 ? [20, 62] : [14, 41, 68];
+  const paths = ys.map(y => {
+    if (dir === 'right') {
+      return `<path d="M4,41 C18,41 16,${y} 35,${y}" ${stroke} ${dash}/>${arrowR(y)}`;
+    }
+    return `<path d="M34,41 C20,41 22,${y} 3,${y}" ${stroke} ${dash}/>${arrowL(y)}`;
+  }).join('');
+  return `<div class="conn"><svg viewBox="0 0 38 82" aria-hidden="true">${dot(dir === 'right' ? 3 : 35, 41)}${paths}</svg></div>`;
+}
+
+const ICONS = {
+  rev: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>`,
+  cost: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  exp: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="6" x2="9" y2="6.01"/><line x1="15" y1="6" x2="15" y2="6.01"/><line x1="9" y1="10" x2="9" y2="10.01"/><line x1="15" y1="10" x2="15" y2="10.01"/><line x1="9" y1="14" x2="9" y2="14.01"/><line x1="15" y1="14" x2="15" y2="14.01"/><path d="M9 22v-4h6v4"/></svg>`,
+  cap: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
+  person: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+};
+
+const gearSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+
+/* ---------------- Tab 1：營運架構圖 ---------------- */
+function renderStructure() {
+  const ms = months();
+  const monthOpts = sel => ms.map((x, i) => `<option value="${i + 1}" ${Number(sel) === i + 1 ? 'selected' : ''}>${x.label}</option>`).join('');
+  const uSuf = unitSuffix();
+
+  state.revenues.forEach(r => { r.audiences = r.audiences.filter(a => String(a).trim() !== ''); });
+
+  const revRow = (r, ri) => {
+    const revOpen = openDrawers.has('rev:' + r.id);
+    const metaText = `${labelOf(FREQ, r.everyN)}・${labelOf(IN_DELAY, r.delay)}`;
+    const audCount = Math.max(1, r.audiences.length);
+
+    return `
+      <div class="rev-row">
+        <div class="node rev">
+          <div class="node-head">
+            <input class="node-title" data-bind="revenues.${ri}.name" data-type="text" value="${esc(r.name)}" aria-label="收入名稱">
+            <button type="button" class="icon-mini del" data-act="del-rev" data-i="${ri}" title="刪除此收入來源">×</button>
+          </div>
+          <div class="inline-amount">
+            <input class="num-in" type="number" min="0" step="any" data-money="revenues.${ri}.amount" value="${esc(toDisplayInput(r.amount))}" placeholder="填寫預估">
+            <span class="unit-tag">${uSuf}/<input class="unit-edit" data-bind="revenues.${ri}.unitLabel" data-type="text" value="${esc(r.unitLabel)}" aria-label="單位"></span>
+          </div>
+          <div class="meta-row">
+            <button type="button" class="meta-pill ${revOpen ? 'open' : ''}" data-drawer="rev:${r.id}" title="調整頻率與收款時間">
+              <span>${metaText}</span>${gearSvg}
+            </button>
+            <span class="eq-badge" data-sub="rev:${r.id}"></span>
+          </div>
+          ${revOpen ? `
+            <div class="drawer">
+              <label>發生頻率<select data-bind="revenues.${ri}.everyN" data-type="int">${opts(FREQ, r.everyN)}</select></label>
+              <label>起始月份<select data-bind="revenues.${ri}.start" data-type="int">${monthOpts(r.start)}</select></label>
+              <label class="full">收款時間<select data-bind="revenues.${ri}.delay" data-type="int">${opts(IN_DELAY, r.delay)}</select></label>
+            </div>` : ''}
+        </div>
+
+        ${svgConnector('right', audCount, r.revDashed)}
+
+        <div class="aud-col">
+          ${r.audiences.map((a, ai) => `
+            <div class="aud-chip">
+              ${ICONS.person}
+              <input type="text" data-bind="revenues.${ri}.audiences.${ai}" data-type="text" value="${esc(a)}" aria-label="客群">
+            </div>`).join('')}
+          <button type="button" class="aud-add" data-act="add-aud" data-i="${ri}">＋ 新增客群</button>
+        </div>
+
+        ${svgConnector('left', audCount, r.costDashed)}
+
+        <div class="node cost">
+          <div class="item-list">
+            ${r.costs.map((c, ci) => {
+              const cOpen = openDrawers.has('cost:' + c.id);
+              const isPct = c.mode === 'pct';
+              const valStr = isPct ? (c.value ?? '') : toDisplayInput(c.value);
+              return `
+                <div class="item-row">
+                  <span class="item-num">${ci + 1}.</span>
+                  <input class="item-name" data-bind="revenues.${ri}.costs.${ci}.name" data-type="text" value="${esc(c.name)}" aria-label="成本名稱">
+                  <div class="item-val">
+                    <input class="num-in" type="number" min="0" step="any" ${isPct ? `data-bind="revenues.${ri}.costs.${ci}.value" data-type="num"` : `data-money="revenues.${ri}.costs.${ci}.value"`} value="${esc(valStr)}" placeholder="預估">
+                    <span class="u">${isPct ? '%' : uSuf}</span>
+                  </div>
+                  <button type="button" class="icon-mini" data-drawer="cost:${c.id}" title="設定計算方式或刪除">${gearSvg}</button>
+                  <div class="item-calc" data-calc="cost:${c.id}"></div>
+                  ${cOpen ? `
+                    <div class="cost-drawer">
+                      <select data-bind="revenues.${ri}.costs.${ci}.mode" data-type="text" aria-label="計算方式">${opts(COST_MODE, c.mode)}</select>
+                      <select data-bind="revenues.${ri}.costs.${ci}.delay" data-type="int" aria-label="付款時間">${opts(OUT_DELAY, c.delay)}</select>
+                      <button type="button" class="icon-mini del" data-act="del-cost" data-i="${ri}" data-j="${ci}" title="刪除此成本">刪除</button>
+                    </div>` : ''}
+                </div>`;
+            }).join('')}
+          </div>
+          <div class="node-warn" data-warn="${r.id}"></div>
+          <div class="node-foot">
+            <span data-sub="costsum:${r.id}"></span>
+            <button type="button" class="btn-soft-add" data-act="add-cost" data-i="${ri}">＋ 成本</button>
+          </div>
+        </div>
+      </div>`;
+  };
+
+  // 公司費用：保留原圖 1~7 的清晰編號結構（第3項公司一般管銷、第7項稅金分組）
+  let expTopNum = 0;
+  let expHtml = '';
+  let i = 0;
+  while (i < state.expenses.length) {
+    const e = state.expenses[i];
+    if (e.group) {
+      expTopNum++;
+      const gName = e.group;
+      const items = [];
+      while (i < state.expenses.length && state.expenses[i].group === gName) {
+        items.push({ item: state.expenses[i], idx: i });
+        i++;
+      }
+      expHtml += `
+        <div class="exp-group">
+          <div class="exp-group-head">
+            <span>${expTopNum}. ${esc(gName)}</span>
+            <small data-expgroup="${esc(gName)}"></small>
+          </div>
+          ${items.map(({ item, idx }) => renderExpRow(item, idx, null, monthOpts, uSuf)).join('')}
+        </div>`;
+    } else {
+      expTopNum++;
+      expHtml += renderExpRow(e, i, expTopNum, monthOpts, uSuf);
+      i++;
+    }
+  }
+
+  const capHtml = state.capex.map((k, ki) => {
+    const kOpen = openDrawers.has('cap:' + k.id);
+    return `
+      <div class="cap-row">
+        <span class="item-num">${ki + 1}.</span>
+        <input class="item-name" data-bind="capex.${ki}.name" data-type="text" value="${esc(k.name)}" aria-label="資本支出名稱">
+        <div class="item-val">
+          <input class="num-in" type="number" min="0" step="any" data-money="capex.${ki}.amount" value="${esc(toDisplayInput(k.amount))}" placeholder="預估">
+          <span class="u">${uSuf}</span>
+        </div>
+        <button type="button" class="icon-mini" data-drawer="cap:${k.id}" title="設定支付月份或刪除">${gearSvg}</button>
+        ${kOpen ? `
+          <div class="cost-drawer">
+            <select data-bind="capex.${ki}.month" data-type="int" aria-label="支付月份">${monthOpts(k.month)}</select>
+            <button type="button" class="icon-mini del" data-act="del-cap" data-i="${ki}">刪除</button>
+          </div>` : ''}
+      </div>`;
+  }).join('');
+
+  $('#tab-structure').innerHTML = `
+    <div class="diagram-canvas">
+      <div class="diagram-banner">
+        <div class="diagram-title">
+          <h2>營運架構總覽</h2>
+          <span class="diagram-sub-hint">虛線欄位可直接輸入預估金額，各區頂部標籤將即時加總</span>
+        </div>
+        <div class="zoom-bar" role="group" aria-label="架構圖縮放">
+          <button type="button" class="zoom-btn ${diagramZoom === 'fit' ? 'active' : ''}" data-zoom="fit">全景適應</button>
+          <button type="button" class="zoom-btn ${diagramZoom === 0.85 ? 'active' : ''}" data-zoom="0.85">85%</button>
+          <button type="button" class="zoom-btn ${diagramZoom === 1 ? 'active' : ''}" data-zoom="1">100%</button>
+        </div>
+      </div>
+
+      <div class="figma-viewport" id="figmaViewport">
+        <div class="figma-board" id="figmaBoard">
+          <div class="board">
+            <div class="flow">
+              <div class="flow-head">
+                <div class="col-header rev">
+                  <div class="col-header-left"><span class="col-ico">${ICONS.rev}</span><span class="col-name">收入來源</span></div>
+                  <span class="col-total" data-coltotal="rev">0</span>
+                </div>
+                <span></span>
+                <span class="col-pill-sub">目標客群</span>
+                <span></span>
+                <div class="col-header cost">
+                  <div class="col-header-left"><span class="col-ico">${ICONS.cost}</span><span class="col-name">支出成本</span></div>
+                  <span class="col-total" data-coltotal="cost">0</span>
+                </div>
+              </div>
+              ${state.revenues.map(revRow).join('')}
+              <div class="add-rev-wrap">
+                <button type="button" class="btn-add-rev" data-act="add-rev">＋ 新增收入來源</button>
+              </div>
+            </div>
+
+            <div class="v-divider" aria-hidden="true"></div>
+
+            <div class="right-cols">
+              <div class="right-col">
+                <div class="col-header exp">
+                  <div class="col-header-left"><span class="col-ico">${ICONS.exp}</span><span class="col-name">支出公司費用</span></div>
+                  <span class="col-total" data-coltotal="exp">0</span>
+                </div>
+                <div class="node exp">
+                  <div class="item-list">${expHtml}</div>
+                  <div class="node-foot">
+                    <span data-sub="exp-total"></span>
+                    <button type="button" class="btn-soft-add" data-act="add-exp">＋ 費用</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="right-col">
+                <div class="col-header cap">
+                  <div class="col-header-left"><span class="col-ico">${ICONS.cap}</span><span class="col-name">支出資本</span></div>
+                  <span class="col-total" data-coltotal="cap">0</span>
+                </div>
+                <div class="node cap">
+                  <div class="item-list">${capHtml}</div>
+                  <div class="node-foot">
+                    <span data-sub="cap-total"></span>
+                    <button type="button" class="btn-soft-add" data-act="add-cap">＋ 資本</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  applyDiagramZoom();
+}
+
+function applyDiagramZoom() {
+  const vp = $('#figmaViewport');
+  const bd = $('#figmaBoard');
+  if (!vp || !bd) return;
+  if (diagramZoom === 'fit') {
+    const avail = vp.clientWidth;
+    const scale = avail > 0 && avail < 1295 ? Math.max(0.45, (avail - 6) / 1295) : 1;
+    bd.style.zoom = String(scale);
+  } else {
+    bd.style.zoom = String(diagramZoom);
+  }
+}
+
+function renderExpRow(e, ei, topNum, monthOpts, uSuf) {
+  const eOpen = openDrawers.has('exp:' + e.id);
+  const freqHint = e.everyN !== 1 || e.start !== 1 ? `${labelOf(FREQ, e.everyN)}・第 ${e.start} 月起` : '';
+  return `
+    <div class="exp-row ${topNum ? '' : 'sub-item'}">
+      <span class="item-num">${topNum ? topNum + '.' : '·'}</span>
+      <input class="item-name" data-bind="expenses.${ei}.name" data-type="text" value="${esc(e.name)}" aria-label="費用名稱">
+      <div class="item-val">
+        <input class="num-in" type="number" min="0" step="any" data-money="expenses.${ei}.amount" value="${esc(toDisplayInput(e.amount))}" placeholder="預估">
+        <span class="u">${uSuf}</span>
+      </div>
+      <button type="button" class="icon-mini" data-drawer="exp:${e.id}" title="調整頻率或刪除">${gearSvg}</button>
+      <div class="freq-tag">${freqHint}</div>
+      ${eOpen ? `
+        <div class="cost-drawer">
+          <select data-bind="expenses.${ei}.everyN" data-type="int" aria-label="頻率">${opts(FREQ, e.everyN)}</select>
+          <select data-bind="expenses.${ei}.start" data-type="int" aria-label="起始月份">${monthOpts(e.start)}</select>
+          <button type="button" class="icon-mini del" data-act="del-exp" data-i="${ei}">刪除</button>
+        </div>` : ''}
+    </div>`;
+}
+
+/* 更新各節點即時數字（不重繪輸入框，游標不跳動） */
+function updateCalcs(R) {
+  const H = R.H;
+  state.revenues.forEach(r => {
+    const line = R.lines.find(l => l.key === 'rev:' + r.id);
+    const inf = R.info['rev:' + r.id];
+    const el = $(`[data-sub="rev:${r.id}"]`);
+    if (el) {
+      if (isBlank(r.amount)) {
+        el.textContent = '待填預估';
+        el.className = 'eq-badge empty';
+      } else {
+        el.textContent = `月均 ${fmt(line.total / H)}`;
+        el.className = 'eq-badge';
+      }
+    }
+    const costLines = R.lines.filter(l => l.kind === 'cost' && l.parentId === r.id);
+    const ct = costLines.reduce((a, l) => a + l.total, 0);
+    const margin = (line.total - ct) / H;
+    const cs = $(`[data-sub="costsum:${r.id}"]`);
+    if (cs) {
+      cs.innerHTML = `月均成本 <b>${fmt(ct / H)}</b> · 毛利 <b class="${margin < 0 ? 'neg' : 'pos'}">${fmt(margin, true)}/月</b>`;
+    }
+    const w = $(`[data-warn="${r.id}"]`);
+    if (w) {
+      w.textContent = inf.pctSum > 100
+        ? `⚠️ 成本佔比合計 ${inf.pctSum}%，已超過此項收入（每次虧損 ${fmt(num(r.amount) * (inf.pctSum - 100) / 100)}）`
+        : '';
+    }
+    r.costs.forEach(c => {
+      const el2 = $(`[data-calc="cost:${c.id}"]`);
+      if (!el2) return;
+      const ci = R.info['cost:' + c.id];
+      const parts = [];
+      if (c.mode === 'pct' && !isBlank(c.value) && !isBlank(r.amount)) parts.push(`每次 ${fmt(ci.per)}`);
+      if (c.mode === 'monthly') parts.push('每月固定');
+      if (c.delay > 0) parts.push(labelOf(OUT_DELAY, c.delay));
+      el2.textContent = parts.join('・');
+    });
+  });
+
+  // 公司費用分組小計
+  const groups = {};
+  state.expenses.forEach(e => {
+    if (!e.group) return;
+    const l = R.lines.find(x => x.key === 'exp:' + e.id);
+    groups[e.group] = (groups[e.group] || 0) + (l ? l.total : 0);
+  });
+  Object.entries(groups).forEach(([g, tot]) => {
+    const el = $(`[data-expgroup="${CSS.escape(g)}"]`);
+    if (el) el.textContent = tot > 0 ? `月均 ${fmt(tot / H)}` : '';
+  });
+
+  // 更新架構圖四個頂部標籤的即時總數
+  const colMap = { rev: R.totIn, cost: R.totCost, exp: R.totExp, cap: R.totCap };
+  Object.entries(colMap).forEach(([key, val]) => {
+    const el = $(`[data-coltotal="${key}"]`);
+    if (el) el.textContent = fmt(val);
+  });
+
+  const e = $('[data-sub="exp-total"]');
+  if (e) e.innerHTML = `合計 <b>${fmt(R.totExp)}</b>（月均 ${fmt(R.totExp / H)}）`;
+  const k = $('[data-sub="cap-total"]');
+  if (k) k.innerHTML = `合計 <b>${fmt(R.totCap)}</b>（一次性）`;
+}
+
+/* ---------------- Hero KPIs（大字＝目前輸入總數，小灰字＝月平均） ---------------- */
+function renderKPIs(R) {
+  const H = R.H;
+  const minV = Math.min(...R.close);
+  const minI = R.close.indexOf(minV);
+  const blanks = countBlank();
+  const end = R.close[H - 1] ?? R.cash0;
+  const opNetTot = R.totIn - R.totCost - R.totExp; // 營業淨額 = 收入來源 - 支出成本 - 支出公司費用
+
+  const sub = $('#cashSub');
+  if (sub) {
+    if (isBlank(state.cash)) {
+      sub.textContent = '請填入現有現金，系統將即時換算未來每月水位';
+      sub.className = 'hero-sub';
+    } else if (minV < 0) {
+      sub.textContent = `⚠️ 預計 ${R.ms[minI]?.label} 現金水位最低（${fmt(minV)}），建議提前備妥週轉金`;
+      sub.className = 'hero-sub neg';
+    } else {
+      sub.textContent = `✓ 未來 ${H} 個月最低水位 ${fmt(minV)}（${R.ms[minI]?.label}）`;
+      sub.className = 'hero-sub pos';
+    }
+  }
+
+  const cards = [
+    {
+      k: `總收入（${H} 個月）`,
+      v: fmt(R.totIn),
+      s: `月平均 ${fmt(R.totIn / H)}`,
+      cls: 'blue',
+      badge: '收入來源',
+    },
+    {
+      k: `總支出（${H} 個月）`,
+      v: fmt(R.totOut),
+      s: `月平均 ${fmt(R.totOut / H)}｜成本 ${fmt(R.totCost)}・費用 ${fmt(R.totExp)}・資本 ${fmt(R.totCap)}`,
+      badge: '全部應付',
+    },
+    {
+      k: '營業淨額',
+      v: fmt(opNetTot, true),
+      s: `月平均 ${fmt(opNetTot / H, true)}｜收入 − 成本 − 公司費用`,
+      cls: opNetTot >= 0 ? 'pos' : 'neg',
+      badge: opNetTot >= 0 ? '盈餘' : '虧損',
+      badgeCls: opNetTot >= 0 ? 'ok' : 'bad',
+    },
+    {
+      k: `期末預估現金（${R.ms[H - 1]?.label ?? ''}）`,
+      v: fmt(end),
+      s: blanks ? `月均淨流 ${fmt((R.totIn - R.totOut) / H, true)}｜待填 ${blanks} 項` : `月均淨流 ${fmt((R.totIn - R.totOut) / H, true)}｜全部已填`,
+      cls: end >= 0 ? 'pos' : 'neg',
+      badge: blanks ? `待填 ${blanks} 項` : '已完成',
+      badgeCls: blanks ? 'todo' : 'ok',
+    },
+  ];
+
+  $('#kpis').innerHTML = cards.map(c => `
+    <div class="kpi ${c.cls || ''}">
+      <div class="kpi-top">
+        <span class="k">${c.k}</span>
+        <span class="badge ${c.badgeCls || ''}">${c.badge}</span>
+      </div>
+      <div class="v">${c.v}</div>
+      <div class="s">${c.s}</div>
+    </div>`).join('');
+}
+
+/* ---------------- 圖表（Apple 風格 SVG） ---------------- */
+function niceTicks(min, max, n = 4) {
+  if (min === max) max = min + 1;
+  const step0 = (max - min) / n;
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => s >= step0);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const t = [];
+  for (let v = lo; v <= hi + step / 1e6; v += step) t.push(v);
+  return t;
+}
+const tickLabel = v => (state.unit === '萬' ? (v / 10000).toLocaleString('zh-TW', { maximumFractionDigits: 1 }) : Math.round(v).toLocaleString('zh-TW'));
+
+function axisFrame(W, H, L, Rr, T, B, ticks, y, ms, x) {
+  const every = ms.length > 18 ? 3 : ms.length > 12 ? 2 : 1;
+  return ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.06)'}" stroke-dasharray="${t === 0 ? '' : '3 3'}"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${tickLabel(t)}</text>`).join('')
+    + ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - B + 18}" text-anchor="middle">${m.short}</text>`)).join('')
+    + `<text x="${L}" y="14" text-anchor="start">單位：${state.unit === '萬' ? '萬元' : '元'}</text>`;
+}
+
+function barChart(R) {
+  const W = 960, H = 270, L = 66, Rr = 16, T = 30, B = 32;
+  const max = Math.max(1, ...R.inS, ...R.outS);
+  const ticks = niceTicks(0, max);
+  const top = ticks.at(-1);
+  const ih = H - T - B, bw = (W - L - Rr) / R.H;
+  const y = v => T + ih - (v / top) * ih;
+  const x = i => L + bw * (i + 0.5);
+  const bars = R.ms.map((m, i) => {
+    const x0 = L + i * bw, w = Math.min(28, bw * 0.32);
+    const gap = 3;
+    const cx = x0 + bw / 2;
+    const hIn = Math.max(0, y(0) - y(R.inS[i]));
+    const hOut = Math.max(0, y(0) - y(R.outS[i]));
+    return `<rect x="${cx - w - gap / 2}" y="${y(R.inS[i])}" width="${w}" height="${hIn}" fill="#0071e3" rx="4"><title>${m.label} 應收 ${fmt(R.inS[i])}</title></rect>
+            <rect x="${cx + gap / 2}" y="${y(R.outS[i])}" width="${w}" height="${hOut}" fill="#ff453a" rx="4"><title>${m.label} 應付 ${fmt(R.outS[i])}</title></rect>`;
+  }).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每月應收與應付長條圖">
+    ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}${bars}
+    <circle cx="${W - 140}" cy="10" r="4.5" fill="#0071e3"/><text x="${W - 130}" y="14">應收</text>
+    <circle cx="${W - 82}" cy="10" r="4.5" fill="#ff453a"/><text x="${W - 72}" y="14">應付</text>
+  </svg>`;
+}
+
+function lineChart(R) {
+  const W = 960, H = 250, L = 66, Rr = 16, T = 30, B = 32;
+  const vals = [R.cash0, ...R.close];
+  const ticks = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals));
+  const lo = ticks[0], hi = ticks.at(-1);
+  const ih = H - T - B, bw = (W - L - Rr) / R.H;
+  const y = v => T + ih - ((v - lo) / (hi - lo)) * ih;
+  const x = i => L + bw * (i + 0.5);
+  const pts = R.close.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const yZero = Math.min(H - B, Math.max(T, y(0)));
+  const area = `${x(0)},${yZero} ${pts} ${x(R.H - 1)},${yZero}`;
+  const dots = R.close.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${v < 0 ? '#ff3b30' : '#34c759'}" stroke-width="2.5"><title>${R.ms[i].label} 期末現金 ${fmt(v)}</title></circle>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="現金餘額走勢">
+    <defs><linearGradient id="cashGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#34c759" stop-opacity="0.22"/><stop offset="100%" stop-color="#34c759" stop-opacity="0.01"/></linearGradient></defs>
+    ${axisFrame(W, H, L, Rr, T, B, ticks, y, R.ms, x)}
+    <polygon points="${area}" fill="url(#cashGrad)"/>
+    <polyline points="${pts}" fill="none" stroke="#34c759" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}
+  </svg>`;
+}
+
+/* ---------------- 甜甜圈圖 & Tab 2：圖表分析 ---------------- */
+const PALETTE = ['#0071e3', '#5856d6', '#ff9500', '#34c759', '#ff2d55', '#af52de', '#30b0c7', '#8e8e93'];
+
+function donutChart(items, centerLabel, centerVal) {
+  const valid = items.filter(x => x.value > 0);
+  const total = valid.reduce((a, b) => a + b.value, 0);
+  if (!total) return `<div class="empty-chart">尚無數據，請先在「營運架構圖」填寫金額</div>`;
+
+  const r = 64, cx = 90, cy = 90, C = 2 * Math.PI * r;
+  let offset = 0;
+  const arcs = valid.map(it => {
+    const frac = it.value / total;
+    const len = frac * C;
+    const gap = valid.length > 1 ? 2.5 : 0;
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${it.color}" stroke-width="22"
+      stroke-dasharray="${Math.max(0.5, len - gap)} ${C}" stroke-dashoffset="${-offset}"
+      transform="rotate(-90 ${cx} ${cy})"><title>${esc(it.label)}：${fmt(it.value)}（${(frac * 100).toFixed(1)}%）</title></circle>`;
+    offset += len;
+    return seg;
+  }).join('');
+
+  const legend = valid.map(it => {
+    const p = ((it.value / total) * 100).toFixed(1) + '%';
+    return `<tr>
+      <td><span class="dot" style="background:${it.color}"></span>${esc(it.label)}</td>
+      <td><b>${fmt(it.value)}</b></td>
+      <td class="sub-txt">${p}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div class="donut-wrap">
+      <svg class="donut-svg" viewBox="0 0 180 180" role="img" aria-label="${esc(centerLabel)}">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#efeff4" stroke-width="22"/>
+        ${arcs}
+        <text x="${cx}" y="${cy - 6}" text-anchor="middle" class="donut-center-k">${esc(centerLabel)}</text>
+        <text x="${cx}" y="${cy + 15}" text-anchor="middle" class="donut-center-v">${esc(centerVal)}</text>
+      </svg>
+      <table class="clean-list">${legend}</table>
+    </div>`;
+}
+
+function renderCharts(R) {
+  const revSlices = state.revenues.map((r, idx) => {
+    const line = R.lines.find(l => l.key === 'rev:' + r.id);
+    return { label: r.name, value: line ? line.total : 0, color: PALETTE[idx % PALETTE.length] };
+  });
+
+  const outSlices = [
+    { label: '業務直接成本', value: R.totCost, color: '#ff2d55' },
+    { label: '公司固定費用', value: R.totExp, color: '#5856d6' },
+    { label: '資本支出', value: R.totCap, color: '#8e8e93' },
+  ];
+
+  // 各業務線毛利對比
+  const bizRows = state.revenues.map(r => {
+    const revLine = R.lines.find(l => l.key === 'rev:' + r.id);
+    const rev = revLine ? revLine.total : 0;
+    const cost = R.lines.filter(l => l.kind === 'cost' && l.parentId === r.id).reduce((a, l) => a + l.total, 0);
+    const margin = rev - cost;
+    const rate = rev > 0 ? ((margin / rev) * 100).toFixed(1) + '%' : '—';
+    return { name: r.name, rev, cost, margin, rate };
+  });
+  const maxBiz = Math.max(1, ...bizRows.flatMap(b => [b.rev, b.cost]));
+
+  const bizHtml = bizRows.some(b => b.rev > 0 || b.cost > 0)
+    ? `<div class="biz-list">${bizRows.map(b => `
+        <div class="biz-item">
+          <div class="biz-head">
+            <span class="biz-name">${esc(b.name)}</span>
+            <span class="biz-meta">毛利 <b class="${b.margin < 0 ? 'neg' : 'pos'}">${fmt(b.margin, true)}</b>（毛利率 ${b.rate}）</span>
+          </div>
+          <div class="biz-bars">
+            <div class="biz-track">
+              <span>收入</span>
+              <div class="biz-bar-bg"><div class="biz-bar-fill" style="width:${(b.rev / maxBiz) * 100}%;background:#0071e3"></div></div>
+              <span class="biz-bar-val">${fmt(b.rev)}</span>
+            </div>
+            <div class="biz-track">
+              <span>成本</span>
+              <div class="biz-bar-bg"><div class="biz-bar-fill" style="width:${(b.cost / maxBiz) * 100}%;background:#ff2d55"></div></div>
+              <span class="biz-bar-val">${fmt(b.cost)}</span>
+            </div>
+          </div>
+        </div>`).join('')}</div>`
+    : `<div class="empty-chart">尚無數據，請先在「營運架構圖」填寫金額</div>`;
+
+  $('#tab-charts').innerHTML = `
+    <div class="bento-2">
+      <div class="card-apple">
+        <h3>收入來源佔比</h3>
+        <p class="desc">未來 ${R.H} 個月各業務線預估應收金額比例。</p>
+        ${donutChart(revSlices, '總應收', fmt(R.totIn))}
+      </div>
+      <div class="card-apple">
+        <h3>總支出結構佔比</h3>
+        <p class="desc">業務直接成本、公司固定費用與資本支出的分佈。</p>
+        ${donutChart(outSlices, '總應付', fmt(R.totOut))}
+      </div>
+    </div>
+
+    <div class="card-apple">
+      <h3>各業務線獲利能力對比（${R.H} 個月合計）</h3>
+      <p class="desc">直接比較每條業務線的應收與對應成本，快速找出高毛利主力與虧損項目。</p>
+      ${bizHtml}
+    </div>
+
+    <div class="card-apple">
+      <h3>每月應收 vs 應付</h3>
+      <p class="desc">觀察各月份的現金流入與流出節奏，滑鼠移至長條可看明細。</p>
+      ${barChart(R)}
+    </div>
+
+    <div class="card-apple">
+      <h3>期末現金餘額走勢</h3>
+      <p class="desc">追蹤未來 ${R.H} 個月手頭現金水位，紅點代表該月現金轉負。</p>
+      ${lineChart(R)}
+    </div>`;
+}
+
+/* ---------------- Tab 3：現金運用 ---------------- */
+function renderCash(R) {
+  const cash = R.cash0;
+  const cap = R.totCap, need = R.opNeed;
+  const remain = cash - cap - need;
+  const base = Math.max(cash, cap + need, 1);
+  const seg = (v, c) => (v > 0 ? `<div style="width:${(v / base) * 100}%;background:${c}" title="${fmt(v)}"></div>` : '');
+  const pct = v => (cash > 0 ? ((v / cash) * 100).toFixed(1) + '%' : '—');
+
+  const minV = Math.min(...R.close);
+  const negI = R.close.findIndex(v => v < 0);
+  const opOutAvg = (R.totCost + R.totExp) / R.H;
+  const runwayNoRev = opOutAvg > 0 ? (cash - cap) / opOutAvg : Infinity;
+
+  let verdict;
+  if (isBlank(state.cash)) verdict = `<div class="banner info">請先在上方填入「現有現金」，即可立即算出資金配置比例與安全支撐月數。</div>`;
+  else if (negI >= 0) verdict = `<div class="banner bad">⚠️ 依目前預估，現金將於 <b>${R.ms[negI].label}</b> 轉負，最低缺口 <b>${fmt(minV)}</b>，建議提前準備週轉金或調整支出。</div>`;
+  else verdict = `<div class="banner good">✓ 預估期間內現金充裕，最低水位為 <b>${fmt(minV)}</b>（${R.ms[R.close.indexOf(minV)].label}）。</div>`;
+
+  const kindRows = [
+    ['收入（應收）', R.totIn, '#0071e3'],
+    ['支出成本', R.totCost, '#ff2d55'],
+    ['公司費用', R.totExp, '#5856d6'],
+    ['資本支出', R.totCap, '#8e8e93'],
+  ];
+  const detail = R.lines.filter(l => l.total).sort((a, b) => b.total - a.total);
+  const kindBadge = {
+    rev: '<span class="badge ok" style="margin-left:6px">收入</span>',
+    cost: '<span class="badge bad" style="margin-left:6px">成本支出</span>',
+    exp: '<span class="badge bad" style="margin-left:6px">公司費用</span>',
+    cap: '<span class="badge" style="margin-left:6px">資本支出</span>',
+  };
+
+  $('#tab-cash').innerHTML = `
+    <div class="bento-2">
+      <div class="card-apple">
+        <h3>現有現金運用分配</h3>
+        <p class="desc">將現有資金分為一次性資本投入、營運週轉金與可自由動用的安全緩衝。</p>
+        <div class="storage-bar">${seg(cap, '#8e8e93')}${seg(need, '#ff9500')}${seg(Math.max(0, remain), '#34c759')}</div>
+        <table class="clean-list">
+          <tr><td><span class="dot" style="background:#8e8e93"></span>資本支出（設備、裝潢、籌備…）</td><td><b>${fmt(cap)}</b></td><td class="sub-txt">${pct(cap)}</td></tr>
+          <tr><td><span class="dot" style="background:#ff9500"></span>營運週轉金（累計最大營運缺口）</td><td><b>${fmt(need)}</b></td><td class="sub-txt">${pct(need)}</td></tr>
+          <tr><td><span class="dot" style="background:${remain >= 0 ? '#34c759' : '#ff3b30'}"></span>${remain >= 0 ? '剩餘可自由動用' : '資金不足（需補足）'}</td><td><b class="${remain < 0 ? 'neg' : 'pos'}">${fmt(remain)}</b></td><td class="sub-txt">${pct(remain)}</td></tr>
+          <tr><td><b>現有現金總計</b></td><td><b>${isBlank(state.cash) ? '未填寫' : fmt(cash)}</b></td><td class="sub-txt">${cash > 0 ? '100%' : '—'}</td></tr>
+        </table>
+        ${verdict}
+      </div>
+
+      <div class="card-apple">
+        <h3>資金健康度與支撐力</h3>
+        <p class="desc">根據您在營運架構圖填寫的收支預估即時推算。</p>
+        <div class="stat-rows">
+          <div><span>每月平均應收</span><b>${fmt(R.totIn / R.H)}</b></div>
+          <div><span>每月平均應付（成本＋公司費用）</span><b>${fmt(opOutAvg)}</b></div>
+          <div><span>每月平均營運淨流入</span><b class="${R.totIn / R.H - opOutAvg < 0 ? 'neg' : 'pos'}">${fmt(R.totIn / R.H - opOutAvg, true)}</b></div>
+          <div><span>零收入時（扣資本支出）可支撐</span><b>${isBlank(state.cash) ? '—' : Number.isFinite(runwayNoRev) ? Math.max(0, runwayNoRev).toFixed(1) + ' 個月' : '無固定支出'}</b></div>
+          <div><span>累計營運現金流轉正月份</span><b>${R.opNeed === 0 ? '一開始即為正' : R.breakEven >= 0 ? R.ms[R.breakEven].label : '期間內尚未轉正'}</b></div>
+          <div><span>期後待收 / 待付（收付款時間差）</span><b>${fmt(R.beyondIn)} / ${fmt(R.beyondOut)}</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bento-2">
+      <div class="card-apple">
+        <h3>各類別期間合計</h3>
+        <table class="clean-list">
+          ${kindRows.map(([n, v, c]) => `<tr><td><span class="dot" style="background:${c}"></span>${n}</td><td><b>${fmt(v)}</b></td><td class="sub-txt">月均 ${fmt(v / R.H)}</td></tr>`).join('')}
+          <tr><td><b>期間淨現金流</b></td><td><b class="${R.totIn - R.totOut < 0 ? 'neg' : 'pos'}">${fmt(R.totIn - R.totOut, true)}</b></td><td class="sub-txt">月均 ${fmt((R.totIn - R.totOut) / R.H, true)}</td></tr>
+        </table>
+      </div>
+      <div class="card-apple">
+        <h3>金額佔比前 10 大項目</h3>
+        <table class="clean-list">
+          ${detail.slice(0, 10).map(l => {
+            const isIn = l.kind === 'rev';
+            const prefix = l.parent ? `${costParentLabel(l.parent)} › ` : l.group ? `${l.group} › ` : '';
+            return `<tr><td>${esc(prefix)}${esc(l.name)}${kindBadge[l.kind]}</td><td><b class="${isIn ? 'pos' : 'neg'}">${isIn ? '+' : '-'}${fmt(l.total)}</b></td></tr>`;
+          }).join('') || '<tr><td class="sub-txt">尚無資料，請先在營運架構圖填寫預估金額</td></tr>'}
+        </table>
+      </div>
+    </div>`;
+}
+
+/* ---------------- Tab 3：每月應收應付 ---------------- */
+function renderMonthly(R) {
+  const head = `<tr><th>項目（${state.unit === '萬' ? '萬元' : '元'}）</th>${R.ms.map(m => `<th>${m.label}</th>`).join('')}<th>合計</th></tr>`;
+  const numCells = arr => arr.map(v => `<td class="num ${v < 0 ? 'neg' : ''}">${fmtCell(v) || '–'}</td>`).join('');
+  const lineRow = l => `<tr>
+      <td>${l.parent ? `<span class="sub-name">${esc(costParentLabel(l.parent))} ›</span> ` : l.group ? `<span class="sub-name">${esc(l.group)} ›</span> ` : ''}${esc(l.name)}</td>
+      ${l.series.map((v, i) => `<td class="cell ${l.ov.has(i) ? 'ov' : ''}"><input type="text" inputmode="decimal" data-ov="${l.key}" data-ym="${R.ms[i].ym}" value="${fmtCell(v)}" placeholder="–" aria-label="${esc(l.name)} ${R.ms[i].label}"></td>`).join('')}
+      <td class="num"><b>${fmtCell(l.total) || '–'}</b></td></tr>`;
+  const sec = (t, cls) => `<tr class="sec ${cls}"><td colspan="${R.H + 2}">${t}</td></tr>`;
+  const totalRow = (name, arr, cls) => {
+    const sum = arr.reduce((a, b) => a + b, 0);
+    return `<tr class="${cls}"><td>${name}</td>${numCells(arr)}<td class="num ${sum < 0 ? 'neg' : ''}">${fmtCell(sum) || '–'}</td></tr>`;
+  };
+  const by = k => R.lines.filter(l => l.kind === k);
+  const ovCount = Object.values(state.overrides).reduce((a, o) => a + Object.keys(o).length, 0);
+
+  $('#tab-monthly').innerHTML = `
+    <div class="card-apple">
+      <div class="table-head-bar">
+        <div>
+          <h3>未來每月應收應付明細</h3>
+          <p class="desc" style="margin-bottom:0">由營運架構圖自動換算。可直接點擊任一儲存格覆寫該月金額（黃色底），清空即恢復公式計算。</p>
+        </div>
+        <button type="button" class="icon-btn" data-act="clear-ov" ${ovCount ? '' : 'disabled'}>清除手動覆寫（${ovCount}）</button>
+      </div>
+      <div class="table-wrap">
+        <table class="mt">
+          <thead>${head}</thead>
+          <tbody>
+            ${sec('應收｜收入來源', 'in')}
+            ${by('rev').map(lineRow).join('')}
+            ${totalRow('應收合計', R.inS, 'total')}
+            ${sec('應付｜支出成本', 'out')}
+            ${by('cost').map(lineRow).join('')}
+            ${totalRow('成本小計', R.costS, 'total')}
+            ${sec('應付｜公司費用', 'out')}
+            ${by('exp').map(lineRow).join('')}
+            ${totalRow('公司費用小計', R.expS, 'total')}
+            ${sec('應付｜資本支出', 'out')}
+            ${by('cap').map(lineRow).join('')}
+            ${totalRow('資本支出小計', R.capS, 'total')}
+            ${totalRow('應付合計', R.outS, 'total')}
+            ${totalRow('淨現金流（應收 − 應付）', R.net, 'net')}
+            <tr><td>期初現金</td>${numCells(R.open)}<td class="num"></td></tr>
+            <tr class="close"><td>期末現金</td>${numCells(R.close)}<td class="num"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      ${R.beyondIn || R.beyondOut ? `<p class="desc" style="margin:12px 0 0">＊因收付款時間差，預估期間結束後尚有應收 ${fmt(R.beyondIn)}、應付 ${fmt(R.beyondOut)} 未列入上表。</p>` : ''}
+    </div>`;
+}
+
+/* ---------------- CSV 匯出 ---------------- */
+function exportCSV() {
+  const R = compute();
+  const rows = [[`${state.company} 每月應收應付（元）`], ['項目', ...R.ms.map(m => m.label), '合計']];
+  const add = (name, arr) => rows.push([name, ...arr.map(v => Math.round(v)), Math.round(arr.reduce((a, b) => a + b, 0))]);
+  const kinds = [['rev', '應收'], ['cost', '應付-成本'], ['exp', '應付-公司費用'], ['cap', '應付-資本支出']];
+  kinds.forEach(([k, t]) => R.lines.filter(l => l.kind === k).forEach(l => add(`${t}｜${l.parent ? costParentLabel(l.parent) + '›' : ''}${l.name}`, l.series)));
+  add('應收合計', R.inS); add('應付合計', R.outS); add('淨現金流', R.net);
+  rows.push(['期初現金', ...R.open.map(Math.round)]);
+  rows.push(['期末現金', ...R.close.map(Math.round)]);
+  const csv = '\ufeff' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${state.company || 'company'}_現金流預估.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------------- 狀態綁定 ---------------- */
+function getPath(path) {
+  return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), state);
+}
+function setPath(path, val) {
+  const parts = path.split('.');
+  const last = parts.pop();
+  const obj = parts.reduce((o, k) => o[k], state);
+  obj[last] = val;
+}
+
+function syncStatic() {
+  $$('[data-bind]').forEach(el => {
+    if (el.closest('main')) return;
+    const v = getPath(el.dataset.bind);
+    el.value = v ?? '';
+  });
+  const cashEl = $('#cashInput');
+  if (cashEl && document.activeElement !== cashEl) cashEl.value = toDisplayInput(state.cash);
+  $$('[data-unit-label]').forEach(el => { el.textContent = state.unit === '萬' ? '萬元' : '元'; });
+  $$('.unit-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
+  document.title = `${state.company || '公司'}｜營運架構與現金流預估`;
+}
+
+function refresh() {
+  const R = compute();
+  renderKPIs(R);
+  updateCalcs(R);
+  if (activeTab === 'charts') renderCharts(R);
+  if (activeTab === 'cash') renderCash(R);
+  if (activeTab === 'monthly') renderMonthly(R);
+  const titleEl = $('#figmaCompanyTitle');
+  if (titleEl) titleEl.textContent = state.company || '公司名稱';
+  document.title = `${state.company || '公司'}｜營運架構與現金流預估`;
+}
+function renderAll() { syncStatic(); renderStructure(); refresh(); }
+
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.money) {
+    const raw = el.value.trim();
+    setPath(el.dataset.money, raw === '' ? null : Number(raw) * unitMul());
+    save();
+    refresh();
+    return;
+  }
+  if (!el.dataset.bind || el.tagName === 'SELECT' || 'rerender' in el.dataset) return;
+  let v = el.value;
+  if (el.dataset.type === 'num') v = v === '' ? null : Number(v);
+  else if (el.dataset.type === 'int') v = parseInt(v, 10);
+  setPath(el.dataset.bind, v);
+  save();
+  refresh();
+});
+
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.ov) {
+    const raw = el.value.replace(/,/g, '').trim();
+    const key = el.dataset.ov, ym = el.dataset.ym;
+    if (raw === '' || Number.isNaN(Number(raw))) {
+      if (state.overrides[key]) { delete state.overrides[key][ym]; if (!Object.keys(state.overrides[key]).length) delete state.overrides[key]; }
+    } else {
+      (state.overrides[key] ||= {})[ym] = Number(raw) * unitMul();
+    }
+    save(); refresh();
+    return;
+  }
+  if (!el.dataset.bind) return;
+  if (el.tagName === 'SELECT' || 'rerender' in el.dataset) {
+    let v = el.value;
+    if (el.dataset.type === 'int') v = parseInt(v, 10);
+    setPath(el.dataset.bind, v);
+    save();
+    renderAll();
+  }
+});
+
+document.addEventListener('click', e => {
+  const seg = e.target.closest('.seg-btn');
+  if (seg) {
+    activeTab = seg.dataset.tab;
+    $$('.seg-btn').forEach(b => {
+      const on = b === seg;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on);
+    });
+    $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + activeTab));
+    refresh();
+    return;
+  }
+
+  const zBtn = e.target.closest('[data-zoom]');
+  if (zBtn) {
+    diagramZoom = zBtn.dataset.zoom === 'fit' ? 'fit' : Number(zBtn.dataset.zoom);
+    $$('.zoom-btn').forEach(b => b.classList.toggle('active', b === zBtn));
+    applyDiagramZoom();
+    return;
+  }
+
+  const uBtn = e.target.closest('.unit-btn');
+  if (uBtn) {
+    state.unit = uBtn.dataset.unit;
+    save();
+    renderAll();
+    return;
+  }
+
+  const dBtn = e.target.closest('[data-drawer]');
+  if (dBtn) {
+    const k = dBtn.dataset.drawer;
+    if (openDrawers.has(k)) openDrawers.delete(k); else openDrawers.add(k);
+    renderStructure();
+    refresh();
+    return;
+  }
+
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const i = Number(btn.dataset.i), j = Number(btn.dataset.j);
+  switch (btn.dataset.act) {
+    case 'add-rev':
+      state.revenues.push({ id: nid('r'), name: '新收入來源', amount: null, unitLabel: '月', everyN: 1, start: 1, delay: 0, audiences: ['一般民眾'], revDashed: false, costDashed: true, costs: [] });
+      break;
+    case 'del-rev':
+      if (!confirm(`確定刪除「${state.revenues[i].name}」及其成本項目？`)) return;
+      state.revenues.splice(i, 1); break;
+    case 'add-cost':
+      state.revenues[i].costs.push({ id: nid('c'), name: '新成本項目', mode: 'per', value: null, delay: 0 }); break;
+    case 'del-cost':
+      state.revenues[i].costs.splice(j, 1); break;
+    case 'add-aud':
+      state.revenues[i].audiences.push('新客群'); break;
+    case 'add-exp':
+      state.expenses.push({ id: nid('e'), name: '新費用', group: '', amount: null, everyN: 1, start: 1 }); break;
+    case 'del-exp':
+      state.expenses.splice(i, 1); break;
+    case 'add-cap':
+      state.capex.push({ id: nid('k'), name: '新資本支出', amount: null, month: 1 }); break;
+    case 'del-cap':
+      state.capex.splice(i, 1); break;
+    case 'clear-ov':
+      if (!confirm('確定清除所有手動覆寫的月份數字？')) return;
+      state.overrides = {}; break;
+    default: return;
+  }
+  save();
+  renderAll();
+});
+
+$('#btnCsv').addEventListener('click', exportCSV);
+$('#btnPrint').addEventListener('click', () => {
+  const R = compute();
+  renderCharts(R); renderCash(R); renderMonthly(R);
+  window.print();
+});
+$('#btnReset').addEventListener('click', () => {
+  if (!confirm('確定重設為原始架構？目前填寫的資料將會清除。')) return;
+  state = defaults();
+  openDrawers.clear();
+  save();
+  renderAll();
+});
+
+/* ---------------- 登入驗證 ---------------- */
+const AUTH_KEY = 'company-cashflow-auth-v1';
+const AUTH_SHA256 = 'd21e3adc991d1a950087106184a39cce4f5da65acd87cfb0c520805c4471e304';
+
+async function verifyCred(u, p) {
+  const text = `${u.trim()}:${p}`;
+  if (window.crypto && crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    return hex === AUTH_SHA256;
+  }
+  // 非 HTTPS 環境備援雜湊
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) === 2817957294;
+}
+
+function setAuthed(ok) {
+  const gate = $('#authGate'), shell = $('#appShell');
+  if (!gate || !shell) return;
+  gate.classList.toggle('hidden', ok);
+  shell.classList.toggle('hidden', !ok);
+  if (ok) {
+    sessionStorage.setItem(AUTH_KEY, '1');
+    renderAll();
+    requestAnimationFrame(applyDiagramZoom);
+  } else {
+    sessionStorage.removeItem(AUTH_KEY);
+    $('#authPass').value = '';
+    $('#authErr').textContent = '';
+    setTimeout(() => $('#authUser')?.focus(), 50);
+  }
+}
+
+$('#authForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const u = $('#authUser').value;
+  const p = $('#authPass').value;
+  if (await verifyCred(u, p)) {
+    setAuthed(true);
+  } else {
+    $('#authErr').textContent = '帳號或密碼錯誤，請重新輸入';
+    const card = $('#authForm');
+    card.classList.remove('shake');
+    void card.offsetWidth;
+    card.classList.add('shake');
+  }
+});
+
+$('#btnLogout')?.addEventListener('click', () => setAuthed(false));
+
+window.addEventListener('resize', applyDiagramZoom);
+setAuthed(sessionStorage.getItem(AUTH_KEY) === '1');
