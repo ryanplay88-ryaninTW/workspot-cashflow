@@ -93,7 +93,10 @@ function load() {
   } catch (e) { /* ignore */ }
   return defaults();
 }
-function save() { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+function save() {
+  localStorage.setItem(LS_KEY, JSON.stringify(state));
+  scheduleCloudSave();
+}
 
 /* ---------------- 單位與格式化 ---------------- */
 const unitMul = () => (state.unit === '萬' ? 10000 : 1);
@@ -1148,21 +1151,92 @@ $('#btnReset').addEventListener('click', () => {
   renderAll();
 });
 
-/* ---------------- 登入驗證 ---------------- */
-const AUTH_KEY = 'company-cashflow-auth-v1';
-const AUTH_SHA256 = 'd21e3adc991d1a950087106184a39cce4f5da65acd87cfb0c520805c4471e304';
+/* ---------------- Firebase 登入與雲端即時同步 ---------------- */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCCCJpuWcZJlnE6pAiiMB0VS6y3loPkAJ8",
+  authDomain: "ryan-company-operation-system.firebaseapp.com",
+  projectId: "ryan-company-operation-system",
+  storageBucket: "ryan-company-operation-system.firebasestorage.app",
+  messagingSenderId: "592553976467",
+  appId: "1:592553976467:web:025240f119c0c84bb0e366",
+};
 
-async function verifyCred(u, p) {
-  const text = `${u.trim().toUpperCase()}:${p.trim()}`;
-  if (window.crypto && crypto.subtle) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-    return hex === AUTH_SHA256;
-  }
-  // 非 HTTPS 環境備援雜湊
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0) === 2817957294;
+const CLIENT_ID = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+let fbAuth = null, fbDb = null, unsubDoc = null, saveTimer = null, cloudReady = false;
+
+function setSyncStatus(mode, text) {
+  const el = $('#syncPill');
+  if (!el) return;
+  el.className = `sync-pill ${mode}`;
+  const t = $('.sync-txt', el);
+  if (t) t.textContent = text;
+}
+
+function initFirebase() {
+  if (!window.firebase) { setSyncStatus('warn', '離線模式'); return; }
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  fbAuth = firebase.auth();
+  fbDb = firebase.firestore();
+}
+
+function workspotDoc() {
+  return fbDb ? fbDb.collection('workspaces').doc('workspot') : null;
+}
+
+function scheduleCloudSave() {
+  if (!cloudReady || !fbAuth?.currentUser || !fbDb) return;
+  setSyncStatus('saving', '同步中…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      await workspotDoc().set({
+        stateJson: JSON.stringify(state),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedBy: fbAuth.currentUser.email || 'workspot',
+        clientId: CLIENT_ID,
+      });
+      setSyncStatus('synced', '雲端已同步');
+    } catch (err) {
+      console.error('Firestore write error:', err);
+      setSyncStatus('warn', '尚未設定資料庫規則');
+    }
+  }, 550);
+}
+
+function startCloudSync() {
+  if (unsubDoc) { unsubDoc(); unsubDoc = null; }
+  const docRef = workspotDoc();
+  if (!docRef) return;
+  setSyncStatus('saving', '同步連線中…');
+
+  unsubDoc = docRef.onSnapshot(snap => {
+    cloudReady = true;
+    if (!snap.exists) {
+      // 首次上線：把目前狀態初始化寫入雲端
+      scheduleCloudSave();
+      return;
+    }
+    const data = snap.data();
+    if (!data || !data.stateJson) return;
+    if (data.clientId === CLIENT_ID) {
+      setSyncStatus('synced', '雲端已同步');
+      return;
+    }
+    // 另一位使用者更新了資料 → 即時同步到本畫面
+    try {
+      const remote = JSON.parse(data.stateJson);
+      state = { ...defaults(), ...remote };
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      renderAll();
+      setSyncStatus('synced', '已同步最新變更');
+    } catch (e) {
+      console.error('Parse remote state error:', e);
+    }
+  }, err => {
+    console.error('Firestore listen error:', err);
+    cloudReady = false;
+    setSyncStatus('warn', '僅本機（待啟用 Firestore）');
+  });
 }
 
 function setAuthed(ok) {
@@ -1171,11 +1245,12 @@ function setAuthed(ok) {
   gate.classList.toggle('hidden', ok);
   shell.classList.toggle('hidden', !ok);
   if (ok) {
-    sessionStorage.setItem(AUTH_KEY, '1');
     renderAll();
     requestAnimationFrame(applyDiagramZoom);
+    startCloudSync();
   } else {
-    sessionStorage.removeItem(AUTH_KEY);
+    if (unsubDoc) { unsubDoc(); unsubDoc = null; }
+    cloudReady = false;
     $('#authPass').value = '';
     $('#authErr').textContent = '';
     setTimeout(() => $('#authUser')?.focus(), 50);
@@ -1184,16 +1259,31 @@ function setAuthed(ok) {
 
 $('#authForm')?.addEventListener('submit', async e => {
   e.preventDefault();
-  const u = $('#authUser').value;
-  const p = $('#authPass').value;
-  if (await verifyCred(u, p)) {
-    setAuthed(true);
-  } else {
-    $('#authErr').textContent = '帳號或密碼錯誤，請重新輸入';
+  const u = $('#authUser').value.trim();
+  const p = $('#authPass').value.trim();
+  const email = u.includes('@') ? u.toLowerCase() : `${u.toLowerCase()}@workspot.local`;
+  const btn = $('.auth-submit', $('#authForm'));
+  $('#authErr').textContent = '';
+  if (btn) { btn.disabled = true; btn.textContent = '登入中…'; }
+
+  try {
+    if (!fbAuth) throw new Error('Firebase 尚未載入，請檢查網路連線');
+    await fbAuth.signInWithEmailAndPassword(email, p);
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+      $('#authErr').textContent = '請先到 Firebase 控制台啟用 Authentication（電子郵件／密碼）';
+    } else if (code === 'auth/network-request-failed') {
+      $('#authErr').textContent = '網路連線異常，請稍後再試';
+    } else {
+      $('#authErr').textContent = '帳號或密碼錯誤，請重新輸入';
+    }
     const card = $('#authForm');
     card.classList.remove('shake');
     void card.offsetWidth;
     card.classList.add('shake');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '登入'; }
   }
 });
 
@@ -1209,7 +1299,15 @@ $('#togglePass')?.addEventListener('click', () => {
   inp.focus();
 });
 
-$('#btnLogout')?.addEventListener('click', () => setAuthed(false));
+$('#btnLogout')?.addEventListener('click', async () => {
+  if (fbAuth) await fbAuth.signOut();
+  else setAuthed(false);
+});
 
 window.addEventListener('resize', applyDiagramZoom);
-setAuthed(sessionStorage.getItem(AUTH_KEY) === '1');
+initFirebase();
+if (fbAuth) {
+  fbAuth.onAuthStateChanged(user => setAuthed(!!user));
+} else {
+  setAuthed(false);
+}

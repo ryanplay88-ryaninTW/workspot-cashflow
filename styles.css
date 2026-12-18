@@ -235,6 +235,32 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .company-input:hover { background: rgba(0, 0, 0, 0.04); }
 .company-input:focus { background: #fff; border-color: var(--blue); }
 
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg);
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sync-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--muted-2);
+}
+.sync-pill.synced { background: var(--green-soft); color: var(--green); }
+.sync-pill.synced .sync-dot { background: var(--green-bright); }
+.sync-pill.saving { background: var(--blue-soft); color: var(--blue); }
+.sync-pill.saving .sync-dot { background: var(--blue); }
+.sync-pill.warn { background: var(--amber-soft); color: var(--amber); }
+.sync-pill.warn .sync-dot { background: var(--amber-bright); }
+
 /* Apple Segmented Control */
 .segmented {
   display: inline-flex;

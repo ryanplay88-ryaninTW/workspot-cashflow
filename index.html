@@ -39,6 +39,7 @@
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <input id="company" class="company-input" data-bind="company" data-type="text" aria-label="公司名稱" placeholder="輸入公司名稱">
+        <span id="syncPill" class="sync-pill" title="雲端同步狀態"><span class="sync-dot"></span><span class="sync-txt">連線中</span></span>
       </div>
 
       <nav class="segmented" role="tablist" aria-label="主要視圖">
@@ -105,10 +106,13 @@
       <section id="tab-monthly" class="tab"></section>
     </main>
 
-    <footer class="foot">資料自動儲存在本機瀏覽器，重新整理不會遺失。所有標示虛線底色的欄位皆可直接點擊填寫預估值。</footer>
+    <footer class="foot">已啟用 Firebase 雲端即時同步：兩人使用同一帳號登入編輯，變更將自動同步。</footer>
   </div>
   </div>
 
+  <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
