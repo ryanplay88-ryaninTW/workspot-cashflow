@@ -2105,6 +2105,7 @@ function setAuthed(ok) {
 
 const ACCOUNT_ALIASES = {
   workspot: 'ryanplay88@gmail.com',
+  albert: 'albert860410@gmail.com',
 };
 const resolveLoginEmail = raw => {
   const s = String(raw || '').trim().toLowerCase();
