@@ -619,9 +619,9 @@ function updateCalcs(R) {
         el.className = 'eq-badge empty';
       } else {
         const hasOv = line.ov && line.ov.size > 0;
-        el.textContent = isProject
-          ? `合計 ${fmt(line.total)}${hasOv ? '（含月表）' : ''}`
-          : `月均 ${fmt(line.total / H)}`;
+        el.innerHTML = isProject
+          ? `合計 ${fmt(line.total)}${hasOv ? ` <button type="button" class="btn-soft-add" style="padding:1px 6px;font-size:10.5px;margin-left:3px" data-act="clear-rev-ov" data-key="rev:${r.id}" title="你先前在「每月應收應付」手動新增了 ${line.ov.size} 筆金額，點此清除">含月表+${line.ov.size}筆 ×</button>` : ''}`
+          : `月均 ${fmt(line.total / H)}${hasOv ? ` <button type="button" class="btn-soft-add" style="padding:1px 6px;font-size:10.5px;margin-left:3px" data-act="clear-rev-ov" data-key="rev:${r.id}" title="清除此項目的月表手動覆寫">含月表 ×</button>` : ''}`;
         el.className = 'eq-badge';
       }
     }
@@ -1629,6 +1629,11 @@ document.addEventListener('click', e => {
     case 'clear-ov':
       if (!confirm('確定清除所有手動覆寫的月份數字？')) return;
       state.overrides = {}; break;
+    case 'clear-rev-ov': {
+      const k = btn.dataset.key;
+      if (k && state.overrides[k]) delete state.overrides[k];
+      break;
+    }
     default: return;
   }
   save();
