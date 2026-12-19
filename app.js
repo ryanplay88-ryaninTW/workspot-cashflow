@@ -132,8 +132,8 @@ function fmt(v, sign = false) {
   return (v < 0 ? '-' : sign && v > 0 ? '+' : '') + s;
 }
 
-function fmtCell(v, showZero = false) {
-  if (!v) return showZero ? '0' : '';
+function fmtCell(v) {
+  if (!v) return '';
   return state.unit === '萬'
     ? (v / 10000).toLocaleString('zh-TW', { maximumFractionDigits: 2 })
     : Math.round(v).toLocaleString('zh-TW');
@@ -143,10 +143,11 @@ function parseUserNumber(str) {
   const norm = String(str ?? '')
     .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
     .replace(/[．。]/g, '.')
-    .replace(/[－—]/g, '-')
+    .replace(/[－—–]/g, '-')
     .replace(/[,\s元$＄]/g, '')
     .trim();
-  if (norm === '') return null;
+  // 清空或輸入「-」都直接視為 0（顯示為 –）
+  if (norm === '' || norm === '-') return 0;
   const n = Number(norm);
   return Number.isFinite(n) ? n : NaN;
 }
@@ -1402,7 +1403,7 @@ function renderMonthly(R) {
   const numCells = arr => arr.map(v => `<td class="num ${v < 0 ? 'neg' : ''}">${fmtCell(v) || '–'}</td>`).join('');
   const lineRow = l => `<tr>
       <td>${l.parent ? `<span class="sub-name">${esc(costParentLabel(l.parent))} ›</span> ` : l.group ? `<span class="sub-name">${esc(l.group)} ›</span> ` : ''}${esc(l.name)}</td>
-      ${l.series.map((v, i) => `<td class="cell ${l.ov.has(i) ? 'ov' : ''}"><input type="text" inputmode="decimal" data-ov="${l.key}" data-ym="${R.ms[i].ym}" value="${fmtCell(v, l.ov.has(i))}" placeholder="–" aria-label="${esc(l.name)} ${R.ms[i].label}"></td>`).join('')}
+      ${l.series.map((v, i) => `<td class="cell ${l.ov.has(i) ? 'ov' : ''}"><input type="text" inputmode="decimal" data-ov="${l.key}" data-ym="${R.ms[i].ym}" value="${fmtCell(v)}" placeholder="–" aria-label="${esc(l.name)} ${R.ms[i].label}"></td>`).join('')}
       <td class="num"><b>${fmtCell(l.total) || '–'}</b></td></tr>`;
   const sec = (t, cls) => `<tr class="sec ${cls}"><td colspan="${R.H + 2}">${t}</td></tr>`;
   const totalRow = (name, arr, cls) => {
@@ -1414,7 +1415,7 @@ function renderMonthly(R) {
 
   const modeHint = viewMode === 'budget'
     ? '目前為「預算模式」（完全依營運架構圖公式顯示）。若點擊任一格輸入當月實際金額，系統將自動切換至「實際」模式。'
-    : '目前為「實際模式」：黃底為手動輸入的實際金額，白底為沿用預算公式（清空黃底即恢復預算）。首頁營運架構圖會同步顯示此表彙總金額。';
+    : '目前為「實際模式」：黃底為手動輸入的實際金額（刪空直接按 Enter 會顯示 – 並以 0 計算；按右上角可清除全部覆寫）。';
 
   $('#tab-monthly').innerHTML = `
     <div class="card-apple">
@@ -1540,13 +1541,13 @@ document.addEventListener('change', e => {
   if (el.dataset.ov) {
     const parsed = parseUserNumber(el.value);
     const key = el.dataset.ov, ym = el.dataset.ym;
-    if (parsed === null || Number.isNaN(parsed)) {
-      if (state.overrides[key]) { delete state.overrides[key][ym]; if (!Object.keys(state.overrides[key]).length) delete state.overrides[key]; }
-    } else {
-      (state.overrides[key] ||= {})[ym] = parsed * unitMul();
-      viewMode = 'actual'; // 輸入實際金額時自動切換至「實際」模式
-      syncStatic();
+    if (Number.isNaN(parsed)) {
+      refresh();
+      return;
     }
+    (state.overrides[key] ||= {})[ym] = parsed * unitMul();
+    viewMode = 'actual'; // 輸入實際金額或清空歸零時自動切換至「實際」模式
+    syncStatic();
     save(); refresh();
     return;
   }
