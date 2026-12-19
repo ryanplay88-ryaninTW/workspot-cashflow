@@ -86,6 +86,7 @@ let state = load();
 let activeTab = 'structure';
 let diagramZoom = 'fit'; // 'fit' | 0.85 | 1
 let heroMode = 'monthly'; // 'monthly' | 'cum'
+let viewMode = 'actual'; // 'budget' (純架構圖) | 'actual' (實際＋預估)
 const heroSeriesOn = { in: true, out: true, net: true, cash: true };
 let lastResult = null;
 const openDrawers = new Set();
@@ -143,7 +144,7 @@ const opts = (list, sel) => list.map(([v, t]) => `<option value="${v}" ${String(
 /* ---------------- 計算核心 ---------------- */
 const occurs = (m, everyN, start) => (everyN === 0 ? m === start : m >= start && (m - start) % everyN === 0);
 
-function compute() {
+function compute(useOverrides = (viewMode !== 'budget')) {
   const ms = months();
   const H = ms.length;
   const zero = () => Array(H).fill(0);
@@ -162,7 +163,7 @@ function compute() {
     const s = zero();
     let occ = 0;
     const revKey = 'rev:' + r.id;
-    const revOv = state.overrides[revKey] || {};
+    const revOv = useOverrides ? (state.overrides[revKey] || {}) : {};
     const revOvIdx = new Set();
     const isInst = Number(r.everyN) === -1;
     const insts = isInst && Array.isArray(r.installments) ? r.installments : [];
@@ -251,7 +252,7 @@ function compute() {
 
   lines.forEach(l => {
     if (l.kind === 'rev') return; // 收入覆寫已於上方套用
-    const ov = state.overrides[l.key];
+    const ov = useOverrides ? state.overrides[l.key] : null;
     l.ov = new Set();
     if (!ov) return;
     ms.forEach((mo, i) => { if (ov[mo.ym] !== undefined) { l.series[i] = ov[mo.ym]; l.ov.add(i); } });
@@ -721,11 +722,31 @@ function renderKPIs(R) {
     return `${sign}${Math.round(a).toLocaleString('zh-TW')} <small>TWD</small>`;
   };
 
+  // 若在「實際＋預估」且有月表覆寫，計算與原預算的差異標籤
+  const hasAnyOv = Object.keys(state.overrides).length > 0;
+  let dNet = '', dIn = '', dOut = '';
+  if (viewMode === 'actual' && hasAnyOv) {
+    const B = compute(false);
+    const bOut = B.totCost + B.totExp;
+    const bNet = B.totIn - bOut;
+    const diffChip = (diff, invert = false) => {
+      if (Math.abs(diff) < 1) return '';
+      const bad = invert ? diff > 0 : diff < 0;
+      return `<span class="diff-tag ${bad ? 'neg' : ''}">較預算 ${fmt(diff, true)}</span>`;
+    };
+    dNet = diffChip(opNetTot - bNet, false);
+    dIn = diffChip(R.totIn - B.totIn, false);
+    dOut = diffChip(opOutTot - bOut, true);
+  }
+
+  const modeTag = viewMode === 'budget' ? '（純預算）' : (hasAnyOv ? '（實際＋預估）' : '');
+
   $('#kpis').innerHTML = `
     <div class="hcard wide">
       <div class="hcard-head">
-        <span>營業淨收</span>
+        <span>營業淨收${modeTag}</span>
         <span class="hcard-pct">${pctNet}</span>
+        ${dNet}
       </div>
       <div class="hcard-val ${opNetTot < 0 ? 'neg-txt' : ''}">${bigNum(opNetTot)}</div>
       <div class="hcard-sub">月平均 ${fmt(opNetTot / H, true)}｜收入來源 − 支出成本 − 支出公司費用</div>
@@ -734,6 +755,7 @@ function renderKPIs(R) {
       <div class="hcard-head">
         <span>營業總收入</span>
         <span class="hcard-pct">${pctIn}</span>
+        ${dIn}
       </div>
       <div class="hcard-val">${bigNum(R.totIn)}</div>
       <div class="hcard-sub">月平均 ${fmt(R.totIn / H)}（${H} 個月）</div>
@@ -742,6 +764,7 @@ function renderKPIs(R) {
       <div class="hcard-head">
         <span>營業總支出</span>
         <span class="hcard-pct">${pctOut}</span>
+        ${dOut}
       </div>
       <div class="hcard-val">${bigNum(opOutTot)}</div>
       <div class="hcard-sub">月平均 ${fmt(opOutTot / H)}｜成本 ${fmt(R.totCost)}・費用 ${fmt(R.totExp)}</div>
@@ -1340,12 +1363,16 @@ function renderMonthly(R) {
   const by = k => R.lines.filter(l => l.kind === k);
   const ovCount = Object.values(state.overrides).reduce((a, o) => a + Object.keys(o).length, 0);
 
+  const modeHint = viewMode === 'budget'
+    ? '目前為「純預算模式」（完全依營運架構圖公式顯示）。若點擊任一格輸入當月實際金額，系統將自動切換至「實際＋預估」模式。'
+    : '目前為「實際＋預估模式」：黃底為手動輸入的實際／特例金額，白底由營運架構圖公式自動換算（清空黃底即恢復預算公式）。';
+
   $('#tab-monthly').innerHTML = `
     <div class="card-apple">
       <div class="table-head-bar">
         <div>
           <h3>未來每月應收應付明細</h3>
-          <p class="desc" style="margin-bottom:0">由營運架構圖自動換算。可直接點擊任一儲存格覆寫該月金額（黃色底），清空即恢復公式計算。</p>
+          <p class="desc" style="margin-bottom:0">${modeHint}</p>
         </div>
         <button type="button" class="icon-btn" data-act="clear-ov" ${ovCount ? '' : 'disabled'}>清除手動覆寫（${ovCount}）</button>
       </div>
@@ -1419,6 +1446,7 @@ function syncStatic() {
   const banner = $('.hero-banner');
   if (banner) banner.dataset.theme = theme;
   $$('[data-htheme]').forEach(b => b.classList.toggle('active', b.dataset.htheme === theme));
+  $$('[data-vmode]').forEach(b => b.classList.toggle('active', b.dataset.vmode === viewMode));
   document.title = `${state.company || '公司'}｜營運架構與現金流預估`;
 }
 
@@ -1466,6 +1494,8 @@ document.addEventListener('change', e => {
       if (state.overrides[key]) { delete state.overrides[key][ym]; if (!Object.keys(state.overrides[key]).length) delete state.overrides[key]; }
     } else {
       (state.overrides[key] ||= {})[ym] = Number(raw) * unitMul();
+      viewMode = 'actual'; // 輸入實際金額時自動切換至「實際＋預估」模式
+      syncStatic();
     }
     save(); refresh();
     return;
@@ -1551,6 +1581,14 @@ document.addEventListener('click', e => {
   }
   if (e.target.id === 'drillModal' || e.target.closest('#drillClose')) {
     closeExpenseDrill();
+    return;
+  }
+
+  const vMode = e.target.closest('[data-vmode]');
+  if (vMode) {
+    viewMode = vMode.dataset.vmode;
+    syncStatic();
+    refresh();
     return;
   }
 
