@@ -90,18 +90,20 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
           <span>AI 一鍵診斷</span>
         </button>
-        <label class="head-pill">
-          <span>起始</span>
-          <input type="month" data-bind="startYM" data-type="text" data-rerender>
+        <label class="head-pill" title="可自由選擇 2026/12 以前的歷史月份開始統計">
+          <span>起始月份</span>
+          <input type="month" min="2020-01" max="2035-12" data-bind="startYM" data-type="text" data-rerender>
         </label>
         <label class="head-pill">
-          <span>期間</span>
+          <span>統計期間</span>
           <select data-bind="horizon" data-type="int" data-rerender>
             <option value="6">6 個月</option>
             <option value="12">12 個月</option>
             <option value="18">18 個月</option>
             <option value="24">24 個月</option>
             <option value="36">36 個月</option>
+            <option value="48">48 個月</option>
+            <option value="60">60 個月</option>
           </select>
         </label>
       </div>

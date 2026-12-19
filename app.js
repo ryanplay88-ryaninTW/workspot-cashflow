@@ -818,7 +818,7 @@ function renderHeroTrend(R) {
     </linearGradient>`).join('');
 
   const grid = ticks.map(t => `<line x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? gridZero : gridLine}" stroke-dasharray="${t === 0 ? '' : '3 3'}"/><text x="${L - 8}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t)}</text>`).join('');
-  const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${Number(m.ym.slice(5))}月</text>`)).join('');
+  const xLabels = R.ms.map((m, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${R.H > 12 ? m.short : Number(m.ym.slice(5)) + '月'}</text>`)).join('');
 
   const areasAndLines = activeSeries.map(s => {
     const pts = s.data.map((v, i) => `${x(i)},${y(v)}`).join(' ');
@@ -1472,9 +1472,37 @@ document.addEventListener('change', e => {
   }
   if (!el.dataset.bind) return;
   if (el.tagName === 'SELECT' || 'rerender' in el.dataset) {
+    const prevStartYM = state.startYM;
     let v = el.value;
     if (el.dataset.type === 'int') v = parseInt(v, 10);
     setPath(el.dataset.bind, v);
+
+    // 往前調整「起始月份」（例如開放 2026/12 以前的歷史月份）時，保留原有項目的實際月份位置不跑掉
+    if (el.dataset.bind === 'startYM' && prevStartYM && v && prevStartYM !== v) {
+      const toNum = ym => { const [y, m] = String(ym).split('-').map(Number); return y * 12 + (m - 1); };
+      const delta = toNum(prevStartYM) - toNum(v);
+      if (Number.isFinite(delta) && delta !== 0) {
+        const shift = m => Math.max(1, (num(m) || 1) + delta);
+        state.revenues.forEach(r => {
+          r.start = shift(r.start);
+          if (Array.isArray(r.installments)) {
+            r.installments.forEach(ins => {
+              ins.invMonth = shift(ins.invMonth);
+              ins.payMonth = shift(ins.payMonth);
+            });
+          }
+        });
+        state.expenses.forEach(ex => { ex.start = shift(ex.start); });
+        state.capex.forEach(k => { k.month = shift(k.month); });
+        // 若往前拉長歷史月份，自動把統計期間補齊避免後面月份被裁掉
+        if (delta > 0) {
+          const needed = state.horizon + delta;
+          const optsH = [6, 12, 18, 24, 36, 48, 60];
+          state.horizon = optsH.find(h => h >= needed) || 60;
+        }
+      }
+    }
+
     // 切換為「分期開發票／指定收款」時，若尚未有分期資料，自動拆出 2 期預設值
     const mInst = el.dataset.bind.match(/^revenues\.(\d+)\.everyN$/);
     if (mInst && v === -1) {
