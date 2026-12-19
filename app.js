@@ -425,7 +425,7 @@ function renderStructure() {
                   <input class="item-name" data-bind="revenues.${ri}.costs.${ci}.name" data-type="text" value="${esc(c.name)}" aria-label="成本名稱">
                   <div class="item-val">
                     <input class="num-in" type="number" min="0" step="any" ${isPct ? `data-bind="revenues.${ri}.costs.${ci}.value" data-type="num"` : `data-money="revenues.${ri}.costs.${ci}.value"`} value="${esc(valStr)}" placeholder="預估">
-                    <span class="u">${isPct ? '%' : uSuf}</span>
+                    <button type="button" class="unit-switch ${isPct ? '' : 'is-amt'}" data-act="toggle-cost-mode" data-i="${ri}" data-j="${ci}" title="點擊自由切換「% 收入」或「直接填寫金額（${uSuf}）」">${isPct ? '%' : uSuf}</button>
                   </div>
                   <button type="button" class="icon-mini" data-drawer="cost:${c.id}" title="設定計算方式或刪除">${gearSvg}</button>
                   <div class="item-calc" data-calc="cost:${c.id}"></div>
@@ -618,7 +618,10 @@ function updateCalcs(R) {
         el.textContent = '待填預估';
         el.className = 'eq-badge empty';
       } else {
-        el.textContent = isProject ? `合計 ${fmt(line.total)}` : `月均 ${fmt(line.total / H)}`;
+        const hasOv = line.ov && line.ov.size > 0;
+        el.textContent = isProject
+          ? `合計 ${fmt(line.total)}${hasOv ? '（含月表）' : ''}`
+          : `月均 ${fmt(line.total / H)}`;
         el.className = 'eq-badge';
       }
     }
@@ -649,8 +652,15 @@ function updateCalcs(R) {
       const el2 = $(`[data-calc="cost:${c.id}"]`);
       if (!el2) return;
       const ci = R.info['cost:' + c.id];
+      const cLine = R.lines.find(l => l.key === 'cost:' + c.id);
       const parts = [];
-      if (c.mode === 'pct' && !isBlank(c.value) && !isBlank(r.amount)) parts.push(`本專案 ${fmt(ci.per)}`);
+      if (c.mode === 'pct' && !isBlank(c.value) && !isBlank(r.amount)) {
+        if (cLine && Math.abs(cLine.total - ci.per) > 1) {
+          parts.push(`單次 ${fmt(ci.per)}・合計 ${fmt(cLine.total)}`);
+        } else {
+          parts.push(`本專案 ${fmt(ci.per)}`);
+        }
+      }
       if (c.mode === 'once') parts.push('僅此專案一次');
       if (c.mode === 'monthly') parts.push('每月固定');
       if (c.delay > 0) parts.push(labelOf(OUT_DELAY, c.delay));
@@ -1579,6 +1589,23 @@ document.addEventListener('click', e => {
       state.revenues[i].costs.push({ id: nid('c'), name: '新成本項目', mode: 'per', value: null, delay: 0 }); break;
     case 'del-cost':
       state.revenues[i].costs.splice(j, 1); break;
+    case 'toggle-cost-mode': {
+      const r = state.revenues[i];
+      const c = r.costs[j];
+      const revAmt = num(r.amount);
+      if (c.mode === 'pct') {
+        // % → 直接填寫金額（自動換算成對應金額方便直接修改）
+        const converted = (!isBlank(c.value) && revAmt > 0) ? Math.round(revAmt * num(c.value) / 100) : null;
+        c.mode = Number(r.everyN) === 0 ? 'once' : 'per';
+        c.value = converted;
+      } else {
+        // 金額 → % 收入（若已有收入金額自動反推百分比）
+        const converted = (!isBlank(c.value) && revAmt > 0) ? Number(((num(c.value) / revAmt) * 100).toFixed(1)) : null;
+        c.mode = 'pct';
+        c.value = converted;
+      }
+      break;
+    }
     case 'add-aud':
       state.revenues[i].audiences.push('新客群'); break;
     case 'add-inst': {

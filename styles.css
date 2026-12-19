@@ -1427,6 +1427,33 @@ input.item-name:focus { background: #fff; border-color: var(--blue); }
   color: var(--muted);
   white-space: nowrap;
 }
+.unit-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7d5b1a;
+  background: rgba(207, 163, 76, 0.18);
+  border: 1px solid rgba(207, 163, 76, 0.34);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.unit-switch:hover {
+  background: rgba(207, 163, 76, 0.32);
+  color: #4a3509;
+}
+.unit-switch.is-amt {
+  color: #0284c7;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+.unit-switch.is-amt:hover {
+  background: rgba(56, 189, 248, 0.28);
+}
 .item-calc {
   grid-column: 2 / -1;
   font-size: 11px;
