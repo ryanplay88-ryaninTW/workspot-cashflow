@@ -132,11 +132,23 @@ function fmt(v, sign = false) {
   return (v < 0 ? '-' : sign && v > 0 ? '+' : '') + s;
 }
 
-function fmtCell(v) {
-  if (!v) return '';
+function fmtCell(v, showZero = false) {
+  if (!v) return showZero ? '0' : '';
   return state.unit === '萬'
     ? (v / 10000).toLocaleString('zh-TW', { maximumFractionDigits: 2 })
     : Math.round(v).toLocaleString('zh-TW');
+}
+
+function parseUserNumber(str) {
+  const norm = String(str ?? '')
+    .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[．。]/g, '.')
+    .replace(/[－—]/g, '-')
+    .replace(/[,\s元$＄]/g, '')
+    .trim();
+  if (norm === '') return null;
+  const n = Number(norm);
+  return Number.isFinite(n) ? n : NaN;
 }
 
 const opts = (list, sel) => list.map(([v, t]) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${t}</option>`).join('');
@@ -1390,7 +1402,7 @@ function renderMonthly(R) {
   const numCells = arr => arr.map(v => `<td class="num ${v < 0 ? 'neg' : ''}">${fmtCell(v) || '–'}</td>`).join('');
   const lineRow = l => `<tr>
       <td>${l.parent ? `<span class="sub-name">${esc(costParentLabel(l.parent))} ›</span> ` : l.group ? `<span class="sub-name">${esc(l.group)} ›</span> ` : ''}${esc(l.name)}</td>
-      ${l.series.map((v, i) => `<td class="cell ${l.ov.has(i) ? 'ov' : ''}"><input type="text" inputmode="decimal" data-ov="${l.key}" data-ym="${R.ms[i].ym}" value="${fmtCell(v)}" placeholder="–" aria-label="${esc(l.name)} ${R.ms[i].label}"></td>`).join('')}
+      ${l.series.map((v, i) => `<td class="cell ${l.ov.has(i) ? 'ov' : ''}"><input type="text" inputmode="decimal" data-ov="${l.key}" data-ym="${R.ms[i].ym}" value="${fmtCell(v, l.ov.has(i))}" placeholder="–" aria-label="${esc(l.name)} ${R.ms[i].label}"></td>`).join('')}
       <td class="num"><b>${fmtCell(l.total) || '–'}</b></td></tr>`;
   const sec = (t, cls) => `<tr class="sec ${cls}"><td colspan="${R.H + 2}">${t}</td></tr>`;
   const totalRow = (name, arr, cls) => {
@@ -1526,13 +1538,13 @@ document.addEventListener('change', e => {
     return;
   }
   if (el.dataset.ov) {
-    const raw = el.value.replace(/,/g, '').trim();
+    const parsed = parseUserNumber(el.value);
     const key = el.dataset.ov, ym = el.dataset.ym;
-    if (raw === '' || Number.isNaN(Number(raw))) {
+    if (parsed === null || Number.isNaN(parsed)) {
       if (state.overrides[key]) { delete state.overrides[key][ym]; if (!Object.keys(state.overrides[key]).length) delete state.overrides[key]; }
     } else {
-      (state.overrides[key] ||= {})[ym] = Number(raw) * unitMul();
-      viewMode = 'actual'; // 輸入實際金額時自動切換至「實際＋預估」模式
+      (state.overrides[key] ||= {})[ym] = parsed * unitMul();
+      viewMode = 'actual'; // 輸入實際金額時自動切換至「實際」模式
       syncStatic();
     }
     save(); refresh();
@@ -1757,8 +1769,20 @@ document.addEventListener('click', e => {
   renderAll();
 });
 
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.ov) {
+    el.value = el.value.replace(/,/g, '');
+    requestAnimationFrame(() => el.select());
+  }
+});
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeExpenseDrill();
+  if (e.key === 'Enter' && e.target?.dataset?.ov) {
+    e.preventDefault();
+    e.target.blur();
+  }
 });
 
 /* ---------------- 12 個月實戰範例試算 ---------------- */
@@ -2073,7 +2097,7 @@ function startCloudSync() {
       const remote = JSON.parse(data.stateJson);
       state = { ...defaults(), ...remote };
       localStorage.setItem(LS_KEY, JSON.stringify(state));
-      renderAll();
+      if (!document.activeElement?.dataset?.ov) renderAll();
       setSyncStatus('synced', '已同步最新變更');
     } catch (e) {
       console.error('Parse remote state error:', e);
