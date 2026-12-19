@@ -103,13 +103,13 @@ function save() {
 }
 
 /* ---------------- 單位與格式化 ---------------- */
+// 所有輸入框一律以「元」直接填寫（300 元就填 300，免換算小數）；右上角「萬／元」控制圖表與總數顯示單位
 const unitMul = () => (state.unit === '萬' ? 10000 : 1);
-const unitSuffix = () => (state.unit === '萬' ? '萬' : '元');
+const inputUnitSuffix = () => '元';
 
 function toDisplayInput(yuanVal) {
   if (isBlank(yuanVal)) return '';
-  const v = Number(yuanVal) / unitMul();
-  return Number(v.toFixed(4));
+  return Math.round(Number(yuanVal) * 100) / 100;
 }
 
 function months() {
@@ -338,7 +338,7 @@ const gearSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" str
 function renderStructure() {
   const ms = months();
   const monthOpts = sel => ms.map((x, i) => `<option value="${i + 1}" ${Number(sel) === i + 1 ? 'selected' : ''}>${x.label}</option>`).join('');
-  const uSuf = unitSuffix();
+  const uSuf = inputUnitSuffix();
 
   state.revenues.forEach(r => { r.audiences = r.audiences.filter(a => String(a).trim() !== ''); });
 
@@ -1412,7 +1412,7 @@ function syncStatic() {
   });
   const cashEl = $('#cashInput');
   if (cashEl && document.activeElement !== cashEl) cashEl.value = toDisplayInput(state.cash);
-  $$('[data-unit-label]').forEach(el => { el.textContent = state.unit === '萬' ? '萬元' : '元'; });
+  $$('[data-unit-label]').forEach(el => { el.textContent = '元'; });
   $$('.unit-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
   const theme = currentHeroTheme();
   const banner = $('.hero-banner');
@@ -1438,7 +1438,7 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.money) {
     const raw = el.value.trim();
-    setPath(el.dataset.money, raw === '' ? null : Number(raw) * unitMul());
+    setPath(el.dataset.money, raw === '' ? null : Number(raw));
     save();
     refresh();
     return;

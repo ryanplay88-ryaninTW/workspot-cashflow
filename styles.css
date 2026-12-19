@@ -1484,6 +1484,13 @@ input.item-name:focus { background: #fff; border-color: var(--blue); }
   padding: 3px 5px;
   font-size: 11.5px;
 }
+.cost-drawer .icon-mini.del {
+  width: auto;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 .node-warn {
   margin-top: 7px;
