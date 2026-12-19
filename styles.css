@@ -1367,6 +1367,22 @@ input.unit-edit:hover, input.unit-edit:focus { background: #fff; border-color: v
   border-color: var(--blue);
   box-shadow: var(--shadow-focus);
 }
+.aud-del {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted-2);
+  flex-shrink: 0;
+  opacity: 0.35;
+  transition: opacity .14s ease, background-color .14s ease, color .14s ease;
+}
+.aud-chip:hover .aud-del, .aud-del:focus { opacity: 1; }
+.aud-del:hover { background: var(--red-soft); color: var(--red); }
 .aud-add {
   font-size: 11px;
   color: var(--muted-2);

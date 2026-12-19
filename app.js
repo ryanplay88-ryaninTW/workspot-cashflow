@@ -407,6 +407,7 @@ function renderStructure() {
             <div class="aud-chip">
               ${ICONS.person}
               <input type="text" data-bind="revenues.${ri}.audiences.${ai}" data-type="text" value="${esc(a)}" aria-label="客群">
+              <button type="button" class="aud-del" data-act="del-aud" data-i="${ri}" data-j="${ai}" title="刪除此客群">×</button>
             </div>`).join('')}
           <button type="button" class="aud-add" data-act="add-aud" data-i="${ri}">＋ 新增客群</button>
         </div>
@@ -1608,6 +1609,8 @@ document.addEventListener('click', e => {
     }
     case 'add-aud':
       state.revenues[i].audiences.push('新客群'); break;
+    case 'del-aud':
+      state.revenues[i].audiences.splice(j, 1); break;
     case 'add-inst': {
       const r = state.revenues[i];
       r.installments ||= [];
