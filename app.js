@@ -2103,11 +2103,20 @@ function setAuthed(ok) {
   }
 }
 
+const ACCOUNT_ALIASES = {
+  workspot: 'ryanplay88@gmail.com',
+};
+const resolveLoginEmail = raw => {
+  const s = String(raw || '').trim().toLowerCase();
+  if (ACCOUNT_ALIASES[s]) return ACCOUNT_ALIASES[s];
+  return s.includes('@') ? s : `${s}@workspot.local`;
+};
+
 $('#authForm')?.addEventListener('submit', async e => {
   e.preventDefault();
   const u = $('#authUser').value.trim();
   const p = $('#authPass').value.trim();
-  const email = u.includes('@') ? u.toLowerCase() : `${u.toLowerCase()}@workspot.local`;
+  const email = resolveLoginEmail(u);
   const btn = $('.auth-submit', $('#authForm'));
   $('#authErr').textContent = '';
   if (btn) { btn.disabled = true; btn.textContent = '登入中…'; }
@@ -2143,6 +2152,51 @@ $('#togglePass')?.addEventListener('click', () => {
   $('.eye-open', btn)?.classList.toggle('hidden', show);
   $('.eye-off', btn)?.classList.toggle('hidden', !show);
   inp.focus();
+});
+
+$('#btnShowReset')?.addEventListener('click', () => {
+  $('#authForm')?.classList.add('hidden');
+  $('#resetForm')?.classList.remove('hidden');
+  const u = ($('#authUser')?.value || '').trim();
+  if (u.includes('@') && $('#resetEmail')) $('#resetEmail').value = u;
+  const msg = $('#resetMsg');
+  if (msg) { msg.textContent = ''; msg.className = 'auth-err'; }
+  setTimeout(() => $('#resetEmail')?.focus(), 40);
+});
+
+$('#btnBackLogin')?.addEventListener('click', () => {
+  $('#resetForm')?.classList.add('hidden');
+  $('#authForm')?.classList.remove('hidden');
+  setTimeout(() => $('#authUser')?.focus(), 40);
+});
+
+$('#resetForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const raw = ($('#resetEmail')?.value || '').trim();
+  const email = resolveLoginEmail(raw);
+  const msg = $('#resetMsg');
+  const btn = $('.auth-submit', $('#resetForm'));
+  if (!email || !email.includes('@') || email.endsWith('.local')) {
+    msg.className = 'auth-err';
+    msg.textContent = '請輸入有效的真實 Email 地址（例如 ryanplay88@gmail.com）';
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '寄送中…'; }
+  try {
+    if (!fbAuth) throw new Error('no-auth');
+    await fbAuth.sendPasswordResetEmail(email);
+    msg.className = 'auth-err ok';
+    msg.textContent = '✓ 已寄出重設密碼信！請至信箱點擊連結更改密碼（若沒看到請檢查垃圾郵件）。';
+  } catch (err) {
+    msg.className = 'auth-err';
+    const code = err?.code || '';
+    if (code === 'auth/user-not-found') msg.textContent = '此 Email 尚未註冊於系統中';
+    else if (code === 'auth/invalid-email') msg.textContent = 'Email 格式不正確';
+    else if (code === 'auth/too-many-requests') msg.textContent = '操作過於頻繁，請稍後再試';
+    else msg.textContent = '寄送失敗，請確認 Email 已於 Firebase 帳號中註冊';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '寄送重設密碼信'; }
+  }
 });
 
 $('#btnLogout')?.addEventListener('click', async () => {

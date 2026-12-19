@@ -15,8 +15,8 @@
       <h1 id="authTitle">營運架構與現金流系統</h1>
       <p class="auth-desc">請輸入帳號與密碼以進入系統</p>
       <label class="auth-field">
-        <span>帳號</span>
-        <input id="authUser" type="text" autocomplete="username" placeholder="請輸入帳號" required autofocus>
+        <span>帳號 / Email</span>
+        <input id="authUser" type="text" autocomplete="username" placeholder="輸入帳號或 Email" required autofocus>
       </label>
       <label class="auth-field">
         <span>密碼</span>
@@ -28,8 +28,26 @@
           </button>
         </div>
       </label>
+      <div class="auth-row">
+        <button type="button" id="btnShowReset" class="auth-link">忘記密碼？</button>
+      </div>
       <div id="authErr" class="auth-err" role="alert"></div>
       <button type="submit" class="auth-submit">登入</button>
+    </form>
+
+    <form id="resetForm" class="auth-card hidden" novalidate>
+      <div class="auth-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+      </div>
+      <h1>重設密碼</h1>
+      <p class="auth-desc">輸入您綁定的 Email，系統將寄送更改密碼連結</p>
+      <label class="auth-field">
+        <span>電子郵件（Email）</span>
+        <input id="resetEmail" type="email" autocomplete="email" placeholder="example@gmail.com" required>
+      </label>
+      <div id="resetMsg" class="auth-err" role="alert"></div>
+      <button type="submit" class="auth-submit">寄送重設密碼信</button>
+      <button type="button" id="btnBackLogin" class="auth-link" style="margin-top:2px">← 返回登入</button>
     </form>
   </div>
 

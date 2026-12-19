@@ -184,6 +184,20 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .auth-submit:hover { background: #0066cc; }
 .auth-submit:active { transform: scale(0.99); }
+.auth-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+.auth-link {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--blue);
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.auth-link:hover { background: var(--blue-soft); }
+.auth-err.ok { color: var(--green); }
 
 /* ---------- Glass Top Navbar ---------- */
 .navbar {
