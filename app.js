@@ -336,10 +336,12 @@ const ICONS = {
 const gearSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 
 /* ---------------- Tab 1：營運架構圖 ---------------- */
-function renderStructure() {
+function renderStructure(R = compute()) {
   const ms = months();
   const monthOpts = sel => ms.map((x, i) => `<option value="${i + 1}" ${Number(sel) === i + 1 ? 'selected' : ''}>${x.label}</option>`).join('');
   const uSuf = inputUnitSuffix();
+  const isActual = viewMode === 'actual';
+  const lineByKey = k => R.lines.find(l => l.key === k);
 
   state.revenues.forEach(r => { r.audiences = r.audiences.filter(a => String(a).trim() !== ''); });
 
@@ -349,25 +351,35 @@ function renderStructure() {
     const insts = isInst && Array.isArray(r.installments) ? r.installments : [];
     const metaText = isInst ? `分期（${insts.length} 期）` : `${labelOf(FREQ, r.everyN)}・${labelOf(IN_DELAY, r.delay)}`;
     const audCount = Math.max(1, r.audiences.length);
+    const rLine = lineByKey('rev:' + r.id);
+    const rTot = rLine ? rLine.total : 0;
 
     return `
       <div class="rev-row">
         <div class="node rev">
           <div class="node-head">
             <input class="node-title" data-bind="revenues.${ri}.name" data-type="text" value="${esc(r.name)}" aria-label="收入名稱">
-            <button type="button" class="icon-mini del" data-act="del-rev" data-i="${ri}" title="刪除此收入來源">×</button>
+            ${isActual ? '' : `<button type="button" class="icon-mini del" data-act="del-rev" data-i="${ri}" title="刪除此收入來源">×</button>`}
           </div>
-          <div class="inline-amount">
-            <input class="num-in" type="number" min="0" step="any" data-money="revenues.${ri}.amount" value="${esc(toDisplayInput(r.amount))}" placeholder="填寫預估">
-            <span class="unit-tag">${uSuf}/<input class="unit-edit" data-bind="revenues.${ri}.unitLabel" data-type="text" value="${esc(r.unitLabel)}" aria-label="單位"></span>
-          </div>
+          ${isActual ? `
+            <div class="actual-hero-val" data-act="goto-monthly" title="實際金額來自「每月應收應付」，點擊前往編輯">
+              <b>${fmt(rTot)}</b>
+              <small>月表彙總 ›</small>
+            </div>
+          ` : `
+            <div class="inline-amount">
+              <input class="num-in" type="number" min="0" step="any" data-money="revenues.${ri}.amount" value="${esc(toDisplayInput(r.amount))}" placeholder="填寫預估">
+              <span class="unit-tag">${uSuf}/<input class="unit-edit" data-bind="revenues.${ri}.unitLabel" data-type="text" value="${esc(r.unitLabel)}" aria-label="單位"></span>
+            </div>
+          `}
           <div class="meta-row">
-            <button type="button" class="meta-pill ${revOpen ? 'open' : ''}" data-drawer="rev:${r.id}" title="調整開發票月份與收款時間">
-              <span>${metaText}</span>${gearSvg}
-            </button>
+            ${isActual ? `<span class="meta-pill">原預算 ${isBlank(r.amount) ? '未填' : fmt(num(r.amount))}</span>` : `
+              <button type="button" class="meta-pill ${revOpen ? 'open' : ''}" data-drawer="rev:${r.id}" title="調整開發票月份與收款時間">
+                <span>${metaText}</span>${gearSvg}
+              </button>`}
             <span class="eq-badge" data-sub="rev:${r.id}"></span>
           </div>
-          ${revOpen ? `
+          ${!isActual && revOpen ? `
             <div class="drawer">
               <label>發生頻率<select data-bind="revenues.${ri}.everyN" data-type="int">${opts(FREQ, r.everyN)}</select></label>
               ${isInst ? `
@@ -421,17 +433,25 @@ function renderStructure() {
               const cOpen = openDrawers.has('cost:' + c.id);
               const isPct = c.mode === 'pct';
               const valStr = isPct ? (c.value ?? '') : toDisplayInput(c.value);
+              const cLine = lineByKey('cost:' + c.id);
+              const cTot = cLine ? cLine.total : 0;
+              const cHasOv = cLine && cLine.ov && cLine.ov.size > 0;
               return `
                 <div class="item-row">
                   <span class="item-num">${ci + 1}.</span>
                   <input class="item-name" data-bind="revenues.${ri}.costs.${ci}.name" data-type="text" value="${esc(c.name)}" aria-label="成本名稱">
-                  <div class="item-val">
-                    <input class="num-in" type="number" min="0" step="any" ${isPct ? `data-bind="revenues.${ri}.costs.${ci}.value" data-type="num"` : `data-money="revenues.${ri}.costs.${ci}.value"`} value="${esc(valStr)}" placeholder="預估">
-                    <button type="button" class="unit-switch ${isPct ? '' : 'is-amt'}" data-act="toggle-cost-mode" data-i="${ri}" data-j="${ci}" title="點擊自由切換「% 收入」或「直接填寫金額（${uSuf}）」">${isPct ? '%' : uSuf}</button>
-                  </div>
-                  <button type="button" class="icon-mini" data-drawer="cost:${c.id}" title="設定計算方式或刪除">${gearSvg}</button>
+                  ${isActual ? `
+                    <span class="actual-row-val ${cHasOv ? 'is-ov' : ''} ${cTot === 0 ? 'zero' : ''}">${fmt(cTot)}</span>
+                    <span></span>
+                  ` : `
+                    <div class="item-val">
+                      <input class="num-in" type="number" min="0" step="any" ${isPct ? `data-bind="revenues.${ri}.costs.${ci}.value" data-type="num"` : `data-money="revenues.${ri}.costs.${ci}.value"`} value="${esc(valStr)}" placeholder="預估">
+                      <button type="button" class="unit-switch ${isPct ? '' : 'is-amt'}" data-act="toggle-cost-mode" data-i="${ri}" data-j="${ci}" title="點擊自由切換「% 收入」或「直接填寫金額（${uSuf}）」">${isPct ? '%' : uSuf}</button>
+                    </div>
+                    <button type="button" class="icon-mini" data-drawer="cost:${c.id}" title="設定計算方式或刪除">${gearSvg}</button>
+                  `}
                   <div class="item-calc" data-calc="cost:${c.id}"></div>
-                  ${cOpen ? `
+                  ${!isActual && cOpen ? `
                     <div class="cost-drawer">
                       <select data-bind="revenues.${ri}.costs.${ci}.mode" data-type="text" aria-label="計算方式">${opts(COST_MODE, c.mode)}</select>
                       <select data-bind="revenues.${ri}.costs.${ci}.delay" data-type="int" aria-label="付款時間">${opts(OUT_DELAY, c.delay)}</select>
@@ -443,7 +463,7 @@ function renderStructure() {
           <div class="node-warn" data-warn="${r.id}"></div>
           <div class="node-foot">
             <span data-sub="costsum:${r.id}"></span>
-            <button type="button" class="btn-soft-add" data-act="add-cost" data-i="${ri}">＋ 成本</button>
+            ${isActual ? `<button type="button" class="btn-soft-add" data-act="goto-monthly">去月表編輯 ›</button>` : `<button type="button" class="btn-soft-add" data-act="add-cost" data-i="${ri}">＋ 成本</button>`}
           </div>
         </div>
       </div>`;
@@ -469,27 +489,35 @@ function renderStructure() {
             <span>${expTopNum}. ${esc(gName)}</span>
             <small data-expgroup="${esc(gName)}"></small>
           </div>
-          ${items.map(({ item, idx }) => renderExpRow(item, idx, null, monthOpts, uSuf)).join('')}
+          ${items.map(({ item, idx }) => renderExpRow(item, idx, null, monthOpts, uSuf, isActual, lineByKey('exp:' + item.id))).join('')}
         </div>`;
     } else {
       expTopNum++;
-      expHtml += renderExpRow(e, i, expTopNum, monthOpts, uSuf);
+      expHtml += renderExpRow(e, i, expTopNum, monthOpts, uSuf, isActual, lineByKey('exp:' + e.id));
       i++;
     }
   }
 
   const capHtml = state.capex.map((k, ki) => {
     const kOpen = openDrawers.has('cap:' + k.id);
+    const kLine = lineByKey('cap:' + k.id);
+    const kTot = kLine ? kLine.total : 0;
+    const kHasOv = kLine && kLine.ov && kLine.ov.size > 0;
     return `
       <div class="cap-row">
         <span class="item-num">${ki + 1}.</span>
         <input class="item-name" data-bind="capex.${ki}.name" data-type="text" value="${esc(k.name)}" aria-label="資本支出名稱">
-        <div class="item-val">
-          <input class="num-in" type="number" min="0" step="any" data-money="capex.${ki}.amount" value="${esc(toDisplayInput(k.amount))}" placeholder="預估">
-          <span class="u">${uSuf}</span>
-        </div>
-        <button type="button" class="icon-mini" data-drawer="cap:${k.id}" title="設定支付月份或刪除">${gearSvg}</button>
-        ${kOpen ? `
+        ${isActual ? `
+          <span class="actual-row-val ${kHasOv ? 'is-ov' : ''} ${kTot === 0 ? 'zero' : ''}">${fmt(kTot)}</span>
+          <span></span>
+        ` : `
+          <div class="item-val">
+            <input class="num-in" type="number" min="0" step="any" data-money="capex.${ki}.amount" value="${esc(toDisplayInput(k.amount))}" placeholder="預估">
+            <span class="u">${uSuf}</span>
+          </div>
+          <button type="button" class="icon-mini" data-drawer="cap:${k.id}" title="設定支付月份或刪除">${gearSvg}</button>
+        `}
+        ${!isActual && kOpen ? `
           <div class="cost-drawer">
             <select data-bind="capex.${ki}.month" data-type="int" aria-label="支付月份">${monthOpts(k.month)}</select>
             <button type="button" class="icon-mini del" data-act="del-cap" data-i="${ki}">刪除</button>
@@ -501,8 +529,10 @@ function renderStructure() {
     <div class="diagram-canvas">
       <div class="diagram-banner">
         <div class="diagram-title">
-          <h2>營運架構總覽</h2>
-          <span class="diagram-sub-hint">虛線欄位可直接輸入預估金額，各區頂部標籤將即時加總</span>
+          <h2>營運架構總覽${isActual ? '（實際彙總）' : '（預算編輯）'}</h2>
+          <span class="diagram-sub-hint">${isActual
+            ? '目前顯示「每月應收應付」彙總之實際期間總額（要修改預算公式請切回上方「預算」模式）'
+            : '虛線欄位可直接輸入預算金額（元），各區頂部標籤將即時加總'}</span>
         </div>
         <div class="zoom-bar" role="group" aria-label="架構圖縮放">
           <button type="button" class="zoom-btn ${diagramZoom === 'fit' ? 'active' : ''}" data-zoom="fit">全景適應</button>
@@ -585,20 +615,27 @@ function applyDiagramZoom() {
   }
 }
 
-function renderExpRow(e, ei, topNum, monthOpts, uSuf) {
+function renderExpRow(e, ei, topNum, monthOpts, uSuf, isActual, eLine) {
   const eOpen = openDrawers.has('exp:' + e.id);
   const freqHint = e.everyN !== 1 || e.start !== 1 ? `${labelOf(FREQ, e.everyN)}・第 ${e.start} 月起` : '';
+  const eTot = eLine ? eLine.total : 0;
+  const eHasOv = eLine && eLine.ov && eLine.ov.size > 0;
   return `
     <div class="exp-row ${topNum ? '' : 'sub-item'}">
       <span class="item-num">${topNum ? topNum + '.' : '·'}</span>
       <input class="item-name" data-bind="expenses.${ei}.name" data-type="text" value="${esc(e.name)}" aria-label="費用名稱">
-      <div class="item-val">
-        <input class="num-in" type="number" min="0" step="any" data-money="expenses.${ei}.amount" value="${esc(toDisplayInput(e.amount))}" placeholder="預估">
-        <span class="u">${uSuf}</span>
-      </div>
-      <button type="button" class="icon-mini" data-drawer="exp:${e.id}" title="調整頻率或刪除">${gearSvg}</button>
+      ${isActual ? `
+        <span class="actual-row-val ${eHasOv ? 'is-ov' : ''} ${eTot === 0 ? 'zero' : ''}">${fmt(eTot)}</span>
+        <span></span>
+      ` : `
+        <div class="item-val">
+          <input class="num-in" type="number" min="0" step="any" data-money="expenses.${ei}.amount" value="${esc(toDisplayInput(e.amount))}" placeholder="預估">
+          <span class="u">${uSuf}</span>
+        </div>
+        <button type="button" class="icon-mini" data-drawer="exp:${e.id}" title="調整頻率或刪除">${gearSvg}</button>
+      `}
       <div class="freq-tag">${freqHint}</div>
-      ${eOpen ? `
+      ${!isActual && eOpen ? `
         <div class="cost-drawer">
           <select data-bind="expenses.${ei}.everyN" data-type="int" aria-label="頻率">${opts(FREQ, e.everyN)}</select>
           <select data-bind="expenses.${ei}.start" data-type="int" aria-label="起始月份">${monthOpts(e.start)}</select>
@@ -739,7 +776,7 @@ function renderKPIs(R) {
     dOut = diffChip(opOutTot - bOut, true);
   }
 
-  const modeTag = viewMode === 'budget' ? '（純預算）' : (hasAnyOv ? '（實際＋預估）' : '');
+  const modeTag = viewMode === 'budget' ? '（預算）' : '（實際）';
 
   $('#kpis').innerHTML = `
     <div class="hcard wide">
@@ -1364,8 +1401,8 @@ function renderMonthly(R) {
   const ovCount = Object.values(state.overrides).reduce((a, o) => a + Object.keys(o).length, 0);
 
   const modeHint = viewMode === 'budget'
-    ? '目前為「純預算模式」（完全依營運架構圖公式顯示）。若點擊任一格輸入當月實際金額，系統將自動切換至「實際＋預估」模式。'
-    : '目前為「實際＋預估模式」：黃底為手動輸入的實際／特例金額，白底由營運架構圖公式自動換算（清空黃底即恢復預算公式）。';
+    ? '目前為「預算模式」（完全依營運架構圖公式顯示）。若點擊任一格輸入當月實際金額，系統將自動切換至「實際」模式。'
+    : '目前為「實際模式」：黃底為手動輸入的實際金額，白底為沿用預算公式（清空黃底即恢復預算）。首頁營運架構圖會同步顯示此表彙總金額。';
 
   $('#tab-monthly').innerHTML = `
     <div class="card-apple">
@@ -1453,6 +1490,7 @@ function syncStatic() {
 function refresh() {
   const R = compute();
   renderKPIs(R);
+  if (activeTab === 'structure' && viewMode === 'actual') renderStructure(R);
   updateCalcs(R);
   if (activeTab === 'charts') renderCharts(R);
   if (activeTab === 'cash') renderCash(R);
@@ -1587,8 +1625,7 @@ document.addEventListener('click', e => {
   const vMode = e.target.closest('[data-vmode]');
   if (vMode) {
     viewMode = vMode.dataset.vmode;
-    syncStatic();
-    refresh();
+    renderAll();
     return;
   }
 
@@ -1695,6 +1732,17 @@ document.addEventListener('click', e => {
       state.capex.push({ id: nid('k'), name: '新資本支出', amount: null, month: 1 }); break;
     case 'del-cap':
       state.capex.splice(i, 1); break;
+    case 'goto-monthly': {
+      activeTab = 'monthly';
+      $$('.seg-btn').forEach(b => {
+        const on = b.dataset.tab === 'monthly';
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on);
+      });
+      $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-monthly'));
+      refresh();
+      return;
+    }
     case 'clear-ov':
       if (!confirm('確定清除所有手動覆寫的月份數字？')) return;
       state.overrides = {}; break;
